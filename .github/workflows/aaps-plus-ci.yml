@@ -1,0 +1,83 @@
+name: AAPS+ CI
+
+# Upstream's workflows only trigger on upstream's own branches and are disabled in this repository.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aaps-plus-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # `unit-tests` is a required check. A skipped job reports success, so draft and
+  # documentation-only pull requests stay mergeable without running the suite.
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        if: ${{ github.event_name == 'push' }}
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!_docs/**'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!LICENSE.txt'
+
+  unit-tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read the JDK version upstream builds with
+        run: echo "JAVA_VERSION=$(jq -r '.default' .github/jdk-map.json)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      # The project's gradle.properties is sized for upstream's 64 GB self-hosted runner; a hosted
+      # runner has 16 GB and is killed with exit code 143 under it.
+      - name: Size the JVMs for a hosted runner
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3g -XX:+UseParallelGC -Xss4m
+          org.gradle.workers.max=3
+          kotlin.daemon.jvm.options=-Xmx4g
+          EOF
+      # The same task set as upstream's unit-tests.yml.
+      - name: Unit tests
+        run: >-
+          ./gradlew --console=plain --continue
+          testFullDebugUnitTest testDebugUnitTest jvmTest testAndroidHostTest :desktop:shell:test
+      - name: Upload test reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ github.sha }}
+          retention-days: 7
+          path: |
+            **/build/test-results/**/*.xml
+            **/build/reports/tests/**

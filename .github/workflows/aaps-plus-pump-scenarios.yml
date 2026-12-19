@@ -1,0 +1,199 @@
+name: AAPS+ pump scenarios
+
+# Upstream runs these on its own CircleCI runner. Here one API 31 emulator with upstream's CI screen (no device given
+# to avdmanager: 320 x 640 at 160 dpi) runs the chosen scenario classes with .circleci/scenario-worker.sh, the
+# restart pair of each, then the chosen pump screen tests.
+#
+# Trigger: only a change to this job. To run it for driver work as well, add for example 'pump/**' and
+# 'app/src/androidTest*/**' to both `paths` lists; for every pull request, drop the `paths` lists.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/aaps-plus-pump-scenarios.yml
+      - .circleci/scenario-worker.sh
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/aaps-plus-pump-scenarios.yml
+      - .circleci/scenario-worker.sh
+  workflow_dispatch:
+    inputs:
+      scenario-classes:
+        description: Scenario classes, space separated (app.aaps.e2e. may be left out)
+        default: DiaconnScenarioTest
+      ui-classes:
+        description: Pump screen test classes, space separated (app.aaps.e2e. may be left out), or none
+        default: DiaconnUiTest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aaps-plus-pump-scenarios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SCENARIO_CLASSES: ${{ github.event_name == 'workflow_dispatch' && inputs.scenario-classes || 'DiaconnScenarioTest' }}
+  UI_CLASSES: ${{ github.event_name == 'workflow_dispatch' && inputs.ui-classes || 'DiaconnUiTest' }}
+  DEV: emulator-5554
+  PKG: info.nightscout.androidaps
+  RUNNER_CLASS: info.nightscout.androidaps.test/app.aaps.runners.AapsTestRunner
+  SYSTEM_IMAGE: system-images;android-31;google_apis_playstore;x86_64
+
+jobs:
+  pump-scenarios:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read the JDK version upstream builds with
+        run: echo "JAVA_VERSION=$(jq -r '.default' .github/jdk-map.json)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      # The project's gradle.properties is sized for upstream's 64 GB runner; a hosted one has 16 GB, shared here
+      # with the emulator.
+      - name: Size the JVMs for a hosted runner
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3g -XX:+UseParallelGC -Xss4m
+          org.gradle.workers.max=3
+          kotlin.daemon.jvm.options=-Xmx4g
+          EOF
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the emulator and create the AVD
+        run: |
+          SDK=$ANDROID_HOME
+          # avdmanager and the emulator look in different default places for the AVD.
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$SYSTEM_IMAGE" \
+            > "$RUNNER_TEMP/sdkmanager.log" || { tail -n 40 "$RUNNER_TEMP/sdkmanager.log"; exit 1; }
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n citest -k "$SYSTEM_IMAGE" --force
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+      - name: Start the emulator
+        run: |
+          emulator -accel-check
+          nohup emulator -avd citest -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
+            -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+
+      - name: Build the app and test APKs (the emulator boots meanwhile)
+        run: ./gradlew --console=plain :app:assembleFullDebug :app:assembleFullDebugAndroidTest
+
+      - name: Wait for the emulator, check its screen, install the APKs
+        id: install
+        timeout-minutes: 15
+        run: |
+          for i in $(seq 1 120); do
+            [ "$(adb -s "$DEV" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+            if ! pgrep -f qemu-system > /dev/null || [ "$i" = 120 ]; then
+              echo "::error::the emulator did not boot"; cat "$RUNNER_TEMP/emulator.log"; adb devices; exit 1
+            fi
+            sleep 5
+          done
+          sdk=$(adb -s "$DEV" shell getprop ro.build.version.sdk | tr -d '\r')
+          size=$(adb -s "$DEV" shell wm size | tr -d '\r')
+          density=$(adb -s "$DEV" shell wm density | tr -d '\r')
+          echo "API $sdk, $size, $density"
+          if [ "$sdk" != 31 ] || [ "$size" != "Physical size: 320x640" ] || [ "$density" != "Physical density: 160" ]; then
+            echo "::error::not upstream's CI screen (API 31, 320x640, 160 dpi)"; exit 1
+          fi
+          # A stream outlives the `logcat -c` of each run, so this file keeps every line of the job.
+          nohup adb -s "$DEV" logcat -v time > "$RUNNER_TEMP/logcat.txt" 2>&1 &
+          for apk in app/build/outputs/apk/full/debug/app-full-debug.apk \
+            app/build/outputs/apk/androidTest/full/debug/app-full-debug-androidTest.apk; do
+            for _ in 1 2 3; do
+              out=$(adb -s "$DEV" install -r -d "$apk" 2>&1) || true
+              echo "$out"
+              case "$out" in *Success*) continue 2 ;; esac
+              sleep 20
+            done
+            echo "::error::install failed: $apk"; exit 1
+          done
+          adb -s "$DEV" shell pm list instrumentation | grep -q "$RUNNER_CLASS" \
+            || { echo "::error::instrumentation $RUNNER_CLASS missing"; exit 1; }
+
+      # The worker's own list is every @ShardD class; this keeps the chosen ones, each with its parts and restart pair.
+      - name: Pump scenarios
+        run: |
+          Q=/tmp/scenarios
+          bash .circleci/scenario-worker.sh --make-list "$DEV"
+          want=""
+          for c in $SCENARIO_CLASSES; do
+            case "$c" in *.*) ;; *) c=app.aaps.e2e.$c ;; esac
+            grep -q "^restart $c\$" "$Q/list" || { echo "::error::$c is not a scenario class"; exit 1; }
+            want="$want $c"
+          done
+          awk -v want="$want" 'BEGIN { n = split(want, a, " "); for (i = 1; i <= n; i++) w[a[i]] = 1 } $2 in w' \
+            "$Q/list" > "$Q/list.want"
+          mv "$Q/list.want" "$Q/list"
+          wc -l < "$Q/list" | tr -d ' ' > "$Q/count"
+          echo "--- items to run ---"
+          cat "$Q/list"
+          bash .circleci/scenario-worker.sh "$DEV"
+          echo "--- item, emulator, result, time ---"
+          cat "$Q/summary"
+          rc=0
+          [ "$(find "$Q/rc" -type f | wc -l)" = "$(cat "$Q/count")" ] || { echo "::error::not every item has a result"; rc=1; }
+          for f in "$Q"/rc/*; do
+            [ "$(cat "$f")" = 0 ] || { echo "::error::pump scenario item $(basename "$f") failed"; rc=1; }
+          done
+          exit $rc
+
+      - name: Pump screen tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && env.UI_CLASSES != 'none' }}
+        run: |
+          classes=""
+          for c in $UI_CLASSES; do
+            case "$c" in *.*) ;; *) c=app.aaps.e2e.$c ;; esac
+            classes="${classes:+$classes,}$c"
+          done
+          out=/tmp/scenarios/out-ui.txt
+          adb -s "$DEV" logcat -c || true
+          adb -s "$DEV" shell am instrument -w -r -e class "$classes" "$RUNNER_CLASS" > "$out" 2>&1 || true
+          tail -n 60 "$out"
+          echo "--- retries and failure dumps from logcat ---"
+          adb -s "$DEV" logcat -d -v time | grep -E "RetryRule: |E2E_" || true
+          grep -q '^OK (' "$out" || { echo "::error::pump screen tests failed"; exit 1; }
+
+      - name: Instrumentation results
+        if: ${{ always() }}
+        run: grep -H -E '^(OK \(|Tests run:|FAILURES!!!|INSTRUMENTATION_FAILED|.*Process crashed)' /tmp/scenarios/out-*.txt || true
+
+      - name: Keep the logcat of the failed tests
+        if: ${{ failure() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          log=$RUNNER_TEMP/logcat.txt
+          sed -n 's/^[0-9]*) \([A-Za-z0-9_]*\)(.*/\1/p' /tmp/scenarios/out-*.txt 2>/dev/null | sort -u | while read -r t; do
+            echo "=== $t ==="
+            sed -n "/TestRunner.*started: $t(/,/TestRunner.*finished: $t(/p" "$log" 2>/dev/null || true
+          done > "$RUNNER_TEMP/keep/failed-tests-logcat.txt"
+          if [ -f "$log" ]; then
+            grep -E "RetryRule: " "$log" > "$RUNNER_TEMP/keep/retryrule.txt" || true
+            gzip -c "$log" > "$RUNNER_TEMP/keep/logcat-full.txt.gz"
+          fi
+          cp /tmp/scenarios/out-*.txt /tmp/scenarios/summary "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/keep/" 2>/dev/null || true
+          wc -l "$RUNNER_TEMP"/keep/*.txt
+      - name: Upload the logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pump-scenarios-logcat-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          path: ${{ runner.temp }}/keep/

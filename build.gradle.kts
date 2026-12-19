@@ -1,5 +1,6 @@
 import org.gradle.testing.jacoco.plugins.JacocoPlugin
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
@@ -51,20 +52,11 @@ allprojects {
             jvmTarget.set(Versions.jvmTarget)
         }
     }
-    // The build cache may replay compilation. It may not replay test results.
-    //
-    // A cached Test task does not run its tests - it restores the previous outcome and reports green.
-    // By Gradle's rules that is sound, same inputs give the same result, and in the log it is
-    // indistinguishable from a real run. This project has twice shipped tests that silently were not
-    // executing (JUnit 5 skipping expression-body tests; the non-app instrumented step running nothing
-    // for months), and both times the signal was a green build that proved nothing. For an app that
-    // doses insulin that is not a trade worth making for a few seconds.
-    //
-    // This disables cache *reuse* only. Up-to-date checks still skip genuinely unchanged tests on a
-    // local incremental build, and CI checks out fresh where nothing is up to date anyway. Compile
-    // tasks keep the cache, and they are where nearly all of the saving is.
-    tasks.withType<AbstractTestTask>().configureEach {
-        outputs.doNotCacheIf("tests must actually run, not be replayed from a previous build") { true }
+    // Every Kotlin compile, the native ones too, not only the JVM ones above. expect/actual classes are
+    // still Beta, and without this every module that has one (AapsLock, NumberFormatPlatform, Room's
+    // generated AppDatabaseConstructor) warns about it on every target.
+    tasks.withType<KotlinCompilationTask<*>>().configureEach {
+        compilerOptions.freeCompilerArgs.add("-Xexpect-actual-classes")
     }
     gradle.projectsEvaluated {
         tasks.withType<JavaCompile> {
@@ -75,6 +67,7 @@ allprojects {
     }
 
     apply<JacocoPlugin>()
+    apply(plugin = "aaps-plus-test-checks")
 
     // Robolectric loads classes through its own sandbox classloader and rewrites their bytecode, so
     // the JaCoCo agent sees classes with no source location and skips them. Without this the tests

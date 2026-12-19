@@ -160,7 +160,7 @@ class GarminPluginTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun setupHttpServer_enabled() = runBlocking {
+    fun setupHttpServer_enabled(): Unit = runBlocking {
         whenever(preferences.get(GarminStringKey.RequestKey)).thenReturn("")
         whenever(preferences.get(GarminBooleanKey.LocalHttpServer)).thenReturn(true)
         whenever(preferences.get(GarminIntKey.LocalHttpPort)).thenReturn(28892)

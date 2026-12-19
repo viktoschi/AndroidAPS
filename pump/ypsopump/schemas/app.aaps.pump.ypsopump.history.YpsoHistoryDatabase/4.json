@@ -1,0 +1,302 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "32637fbab58eefba758af5e5a5a701ae",
+    "entities": [
+      {
+        "tableName": "ypso_history_rows",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serial` TEXT NOT NULL, `generation` INTEGER NOT NULL, `sequence` INTEGER NOT NULL, `pumpSeconds` INTEGER NOT NULL, `type` INTEGER NOT NULL, `value1` INTEGER NOT NULL, `value2` INTEGER NOT NULL, `value3` INTEGER NOT NULL, `placedAt` INTEGER, `offsetMillis` INTEGER, `importable` INTEGER NOT NULL, `revision` INTEGER NOT NULL, `handledRevision` INTEGER, `handling` TEXT, `pending` INTEGER NOT NULL, `firstSeenAt` INTEGER NOT NULL, `importedType` INTEGER, PRIMARY KEY(`serial`, `generation`, `sequence`))",
+        "fields": [
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequence",
+            "columnName": "sequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pumpSeconds",
+            "columnName": "pumpSeconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value1",
+            "columnName": "value1",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value2",
+            "columnName": "value2",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value3",
+            "columnName": "value3",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placedAt",
+            "columnName": "placedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "offsetMillis",
+            "columnName": "offsetMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "importable",
+            "columnName": "importable",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "handledRevision",
+            "columnName": "handledRevision",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "handling",
+            "columnName": "handling",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pending",
+            "columnName": "pending",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstSeenAt",
+            "columnName": "firstSeenAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importedType",
+            "columnName": "importedType",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "serial",
+            "generation",
+            "sequence"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ypso_history_rows_serial_pending_generation_sequence",
+            "unique": false,
+            "columnNames": [
+              "serial",
+              "pending",
+              "generation",
+              "sequence"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ypso_history_rows_serial_pending_generation_sequence` ON `${TABLE_NAME}` (`serial`, `pending`, `generation`, `sequence`)"
+          }
+        ]
+      },
+      {
+        "tableName": "ypso_history_pumps",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serial` TEXT NOT NULL, `generation` INTEGER NOT NULL, `cursor` INTEGER NOT NULL, `resume_cursor` INTEGER, `resume_head` INTEGER, `resume_row` INTEGER, `resume_index` INTEGER, PRIMARY KEY(`serial`))",
+        "fields": [
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "generation",
+            "columnName": "generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cursor",
+            "columnName": "cursor",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resumeCursor",
+            "columnName": "resume_cursor",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "resumeHead",
+            "columnName": "resume_head",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "resumeRow",
+            "columnName": "resume_row",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "resumeIndex",
+            "columnName": "resume_index",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "serial"
+          ]
+        }
+      },
+      {
+        "tableName": "ypso_temp_basal_attempts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serial` TEXT NOT NULL, `temporaryId` INTEGER NOT NULL, `percent` INTEGER NOT NULL, `minutes` INTEGER NOT NULL, `sentAt` INTEGER NOT NULL, `confirmed` INTEGER NOT NULL, PRIMARY KEY(`serial`, `temporaryId`))",
+        "fields": [
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "temporaryId",
+            "columnName": "temporaryId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "percent",
+            "columnName": "percent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minutes",
+            "columnName": "minutes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sentAt",
+            "columnName": "sentAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmed",
+            "columnName": "confirmed",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "serial",
+            "temporaryId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ypso_temp_basal_attempts_serial_sentAt",
+            "unique": false,
+            "columnNames": [
+              "serial",
+              "sentAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ypso_temp_basal_attempts_serial_sentAt` ON `${TABLE_NAME}` (`serial`, `sentAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "ypso_bolus_attempts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`serial` TEXT NOT NULL, `temporaryId` INTEGER NOT NULL, `centiUnits` INTEGER NOT NULL, `baselineGeneration` INTEGER NOT NULL, `baselineSequence` INTEGER NOT NULL, `writtenAt` INTEGER, `sequence` INTEGER, PRIMARY KEY(`serial`, `temporaryId`))",
+        "fields": [
+          {
+            "fieldPath": "serial",
+            "columnName": "serial",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "temporaryId",
+            "columnName": "temporaryId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "centiUnits",
+            "columnName": "centiUnits",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baselineGeneration",
+            "columnName": "baselineGeneration",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "baselineSequence",
+            "columnName": "baselineSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "writtenAt",
+            "columnName": "writtenAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sequence",
+            "columnName": "sequence",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "serial",
+            "temporaryId"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '32637fbab58eefba758af5e5a5a701ae')"
+    ]
+  }
+}

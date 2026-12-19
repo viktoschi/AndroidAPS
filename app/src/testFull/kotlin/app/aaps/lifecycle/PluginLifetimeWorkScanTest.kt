@@ -102,7 +102,7 @@ class PluginLifetimeWorkScanTest {
     private val declaration = Regex("""\b(?:appScope|pluginScope)\s*:\s*CoroutineScope""")
 
     private fun repoRoot(): File {
-        var dir: File? = File(System.getProperty("user.dir"))
+        var dir: File? = File(System.getProperty("user.dir")!!)
         while (dir != null && !File(dir, "settings.gradle").exists() && !File(dir, "settings.gradle.kts").exists()) dir = dir.parentFile
         return checkNotNull(dir) { "Could not find the repository root above ${System.getProperty("user.dir")}" }
     }
@@ -254,10 +254,12 @@ class PluginLifetimeWorkScanTest {
                 "before anything is queued. The only site here where cancelling really does prevent the command."
         ),
         "DanaRSPlugin.kt#changePump" to Site(
-            1,
+            2,
             "readStatus(device_changed). Status read, no dosing. The command is queued before the await, so a " +
                 "cancel only abandons the answer - but CommandExecutor drops the whole queue when the new " +
-                "driver reports !isConfigured(), so nothing reaches a pump. SAFE to abandon."
+                "driver reports !isConfigured(), so nothing reaches a pump. SAFE to abandon. " +
+                "connectNewPump() after an unpair (D9): ends the temp basal and extended bolus of the removed pump, no " +
+                "pump talk. Cancelled, they end at the next pairing as before. SAFE to abandon."
         ),
         "DiaconnG8Plugin.kt#changePump" to Site(
             1,
@@ -288,6 +290,32 @@ class PluginLifetimeWorkScanTest {
                 "member name is the scan attributing to the last member it saw, not the real one; both sit in " +
                 "the status-refresh observer. Pod writes, results unused. Abandoning the result is SAFE; the " +
                 "commands themselves still run, which is what we want here."
+        ),
+        "YpsoPumpPlugin.kt#queueHistoryRead" to Site(
+            1,
+            "customCommand(YpsoReadHistory), queued by a status read on the queue's own thread, which cannot await it. It reads " +
+                "history with selector writes only and imports what the pump did into AAPS. SAFE to abandon: a cancel only " +
+                "loses the answer, the command still runs once and stops recording as soon as the driver is stopped."
+        ),
+        "YpsoPumpPlugin.kt#queueScheduleRead" to Site(
+            1,
+            "customCommand(YpsoReadSchedule), queued by the start, a key check, a history command or a profile write AAPS " +
+                "asks for; the last three run on the queue's own thread, which cannot await it. It reads the basal program " +
+                "with selector writes only. SAFE to abandon: a cancel only loses the answer, the command still runs once and " +
+                "keeps nothing once the driver is stopped or the key changed."
+        ),
+        "YpsoPumpPlugin.kt#queueStatusRead" to Site(
+            1,
+            "commandQueue.readStatus(), queued by a temporary basal command whose answer was lost, on the queue's own " +
+                "thread, which cannot await it. A status read, no dosing; the next status and history reads decide what " +
+                "the pump runs. SAFE to abandon: a cancel only loses the answer, the read still runs once."
+        ),
+        "YpsoPumpPlugin.kt#removePump" to Site(
+            1,
+            "customCommand(YpsoReachForRemoval), a status read, no dosing; then, whatever the answer, it erases the " +
+                "pump's session and address and calls connectNewPump(). A cancel would leave the read in the queue and " +
+                "skip the removal, leaving the pump half removed. MEANT to outlive the screen and a stop: the user asked " +
+                "for the removal. A second request while it runs gets the same job."
         ),
 
         // The site this inventory was built for.

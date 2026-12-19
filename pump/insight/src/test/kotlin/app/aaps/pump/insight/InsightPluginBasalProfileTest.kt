@@ -176,7 +176,7 @@ class InsightPluginBasalProfileTest : TestBaseWithProfile() {
     }
 
     @Test
-    fun anHourWithTwoBlocksCountsEachForItsMinutes() = runBlocking {
+    fun anHourWithTwoBlocksCountsEachForItsMinutes(): Unit = runBlocking {
         pumpReports(blocks(30 to 0.5, 1410 to 1.0))
 
         sut.setNewBasalProfile(profile)
