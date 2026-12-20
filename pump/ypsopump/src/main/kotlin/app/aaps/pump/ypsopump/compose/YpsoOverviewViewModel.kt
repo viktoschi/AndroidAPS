@@ -3,6 +3,7 @@ package app.aaps.pump.ypsopump.compose
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.Stable
@@ -124,6 +125,9 @@ class YpsoOverviewViewModel(
             },
             ScreenAction(rh.gs(R.string.ypsopump_read_basal_program), Icons.Filled.Schedule, visible = paired && driver.hasKey) {
                 if (plugin.isEnabled()) plugin.readScheduleNow()
+            },
+            ScreenAction(rh.gs(R.string.ypsopump_read_rings), Icons.Filled.Notifications, visible = paired && driver.hasKey) {
+                if (plugin.isEnabled()) plugin.readRingsNow()
             }
         )
         val management = when {

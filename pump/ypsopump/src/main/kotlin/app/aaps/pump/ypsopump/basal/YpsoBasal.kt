@@ -211,6 +211,13 @@ class YpsoBasal(private val rebootCounter: () -> Long?, private val now: () -> L
     /** The pump's wall clock now, from the newest clock reading; null before any. */
     fun pumpWallClock(): LocalDateTime? = synchronized(lock) { clock?.carriedTo(elapsed()) }
 
+    /** The phone's clock at the pump wall-clock time [wall], from the newest reading; null before any. */
+    fun phoneTimeOf(wall: LocalDateTime): Long? = synchronized(lock) {
+        val reading = clock ?: return null
+        val pumpNow = reading.carriedTo(elapsed())
+        now() - Duration.between(pumpNow, wall).toMillis()
+    }
+
     fun pumpHour(): Int? = pumpWallClock()?.hour
 
     /** The question for a percent temporary basal: the rate at [pumpHour] in centi-units per hour, or null unless confirmed. */

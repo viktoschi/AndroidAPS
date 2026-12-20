@@ -43,6 +43,8 @@
     <string name="ypsopump_bonded_again">The phone is bonded with the YpsoPump again.</string>
     <string name="ypsopump_import_key">Import key</string>
     <string name="ypsopump_read_basal_program">Read basal program</string>
+    <string name="ypsopump_read_rings">Read pump alarms</string>
+    <string name="ypsopump_reading_rings">READ YPSOPUMP HISTORY RINGS</string>
     <string name="ypsopump_bond_again">Bond again</string>
     <string name="ypsopump_bond">Bluetooth bond</string>
     <string name="ypsopump_firmware_version">V%1$02d.%2$02d.%3$02d</string>

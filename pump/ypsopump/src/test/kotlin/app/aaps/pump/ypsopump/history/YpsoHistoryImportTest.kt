@@ -10,6 +10,8 @@ import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.EVENT_COUNT
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.EVENT_INDEX
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.EVENT_VALUE
 import app.aaps.pump.ypsopump.protocol.YpsoChecksum
+import app.aaps.pump.ypsopump.protocol.YpsoDecoding
+import app.aaps.pump.ypsopump.protocol.YpsoHistory
 import app.aaps.pump.ypsopump.protocol.YpsoWriteStatus
 import app.aaps.pump.ypsopump.protocol.ble.GattWrite
 import com.google.common.truth.Truth.assertThat
@@ -314,6 +316,24 @@ class YpsoHistoryImportTest {
     /** Both blocks idle, as the pump's bolus status reads while no bolus runs. */
     private val idleBolusStatus: (YpsoCharacteristic, Int, ByteArray) -> ByteArray? =
         { characteristic, _, body -> if (characteristic == BOLUS_STATUS) YpsoChecksum.append(ByteArray(body.size - YpsoChecksum.SIZE)) else null }
+
+    @Test
+    fun `an alarm row in the event ring becomes a matching therapy event at its time`() = runTest {
+        val phone = anchored()
+        val at = phone.now()
+        assertThat(phone.rig.pump.suspendOnPump(true)).isTrue()
+        phone.radio!!.rewrite = { characteristic, _, body ->
+            if (characteristic == EVENT_VALUE) {
+                val row = (YpsoHistory.decodeRow(body) as? YpsoDecoding.Ok)?.value
+                if (row?.type == 14) HistoryPhone.encode(row.copy(type = 101)) else null
+            } else null
+        }
+        phone.read()
+
+        val event = phone.aaps.events.filter { it.type == TE.Type.BATTERY_EMPTY }.single()
+        assertNear("alarm time", event.timestamp, at)
+        assertThat(event.pumpId).isNotNull()
+    }
 
     @Test
     fun `a cartridge change and its priming are therapy events at their time`() = runTest {

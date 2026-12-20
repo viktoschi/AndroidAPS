@@ -45,6 +45,23 @@ sealed interface HistoryEvent {
     data class ProgramChanged(val program: BasalProgram) : HistoryEvent
 }
 
+/** The alarm and system history rings, whose rows share the event row layout. */
+enum class HistoryRing(
+    val count: YpsoCharacteristic,
+    val index: YpsoCharacteristic,
+    val value: YpsoCharacteristic,
+    val size: Int
+) {
+
+    ALARM(YpsoCharacteristic.ALARM_COUNT, YpsoCharacteristic.ALARM_INDEX, YpsoCharacteristic.ALARM_VALUE, YpsoLimits.ALARM_RING_SIZE),
+    SYSTEM(YpsoCharacteristic.SYSTEM_HISTORY_COUNT, YpsoCharacteristic.SYSTEM_HISTORY_INDEX, YpsoCharacteristic.SYSTEM_HISTORY_VALUE, YpsoLimits.SYSTEM_RING_SIZE);
+
+    fun select(index: Int): YpsoEncoding<ByteArray> = when (this) {
+        ALARM  -> YpsoCommands.selectAlarm(index)
+        SYSTEM -> YpsoCommands.selectSystemHistory(index)
+    }
+}
+
 object YpsoHistory {
 
     const val ROW_SIZE = 19

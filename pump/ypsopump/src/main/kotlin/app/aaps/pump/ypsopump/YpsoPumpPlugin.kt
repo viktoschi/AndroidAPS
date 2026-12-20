@@ -1,6 +1,7 @@
 package app.aaps.pump.ypsopump
 
 import android.os.SystemClock
+import app.aaps.core.data.model.TE
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.pump.defs.ManufacturerType
 import app.aaps.core.data.pump.defs.PumpDescription
@@ -60,15 +61,22 @@ import app.aaps.pump.ypsopump.driver.YpsoProblem
 import app.aaps.pump.ypsopump.driver.YpsoPumpDriver
 import app.aaps.pump.ypsopump.history.HistoryOutcome
 import app.aaps.pump.ypsopump.history.HistoryProblem
+import app.aaps.pump.ypsopump.history.RingRead
 import app.aaps.pump.ypsopump.history.YpsoHistoryAlerts
 import app.aaps.pump.ypsopump.history.YpsoHistoryImporter
 import app.aaps.pump.ypsopump.history.YpsoHistoryLedger
 import app.aaps.pump.ypsopump.history.YpsoHistorySync
+import app.aaps.pump.ypsopump.history.teType
+import app.aaps.pump.ypsopump.history.ypsoPumpId
 import app.aaps.pump.ypsopump.keys.YpsoStringNonKey
 import app.aaps.pump.ypsopump.link.KeyCheck
 import app.aaps.pump.ypsopump.link.StatusRead
 import app.aaps.pump.ypsopump.protocol.BasalProgram
+import app.aaps.pump.ypsopump.protocol.HistoryEvent
+import app.aaps.pump.ypsopump.protocol.HistoryRing
 import app.aaps.pump.ypsopump.protocol.Reservoir
+import app.aaps.pump.ypsopump.protocol.YpsoDecoding
+import app.aaps.pump.ypsopump.protocol.YpsoHistory
 import app.aaps.pump.ypsopump.protocol.YpsoLimits
 import app.aaps.pump.ypsopump.protocol.ble.YpsoBleTransport
 import app.aaps.pump.ypsopump.session.KeyVault
@@ -126,6 +134,19 @@ class YpsoReadHistory(override val statusDescription: String) : CustomCommand {
 class YpsoReadSchedule(override val statusDescription: String) : CustomCommand {
 
     @Volatile var outcome: ScheduleRead? = null
+        internal set
+}
+
+/** What reading the alarm and system history rings brought. */
+data class RingReadResult(val alarmRows: Int = 0, val importedAlarms: Int = 0, val systemRows: Int = 0, val notRead: String? = null) {
+
+    val success: Boolean get() = notRead == null
+}
+
+/** Queued from the pump screen: reads the newest rows of the alarm and system history rings and imports known alarms. */
+class YpsoReadRings(override val statusDescription: String) : CustomCommand {
+
+    @Volatile var outcome: RingReadResult? = null
         internal set
 }
 
@@ -521,6 +542,13 @@ class YpsoPumpPlugin(
         queueScheduleRead()
     }
 
+    /** Queues a read of the alarm and system history rings, if the pump is configured and the command is not queued yet. */
+    fun readRingsNow() {
+        if (identity == null || !driver.hasKey || commandQueue.isCustomCommandInQueue(YpsoReadRings::class)) return
+        val command = YpsoReadRings(rh.gs(R.string.ypsopump_reading_rings))
+        pluginScope.launch(start = CoroutineStart.UNDISPATCHED) { commandQueue.customCommand(command) }
+    }
+
     private suspend fun readSchedule(): ScheduleRead {
         val outcome = if (identity == null) ScheduleRead.NotRead("no pump") else driver.readSchedule()
         if (outcome is ScheduleRead.Read) history.checkClock(outcome.schedule.clock)
@@ -554,7 +582,54 @@ class YpsoPumpPlugin(
             pumpEnactResultProvider().success(outcome == null || outcome is ScheduleRead.Read).comment(outcome?.toString() ?: "not wanted")
         }
 
+        is YpsoReadRings       -> {
+            val serial = identity?.serial
+            val outcome = if (serial == null) RingReadResult(notRead = "no pump") else runBlocking { readRings(serial) }
+            customCommand.outcome = outcome
+            pumpEnactResultProvider().success(outcome.success).comment(outcome.toString())
+        }
+
         else                   -> null
+    }
+
+    /**
+     * Reads the newest alarm and system history rows. Known alarms from the alarm ring are added to AAPS as therapy
+     * events under the ledger generation and their sequence; other alarm rows and the system rows are logged.
+     */
+    private suspend fun readRings(serial: String): RingReadResult {
+        if (ledger.newest(serial) == null) {
+            val read = driver.readHistory(serial, history)
+            if (read !is HistoryOutcome.Read) return RingReadResult(notRead = "history: $read")
+        }
+        if (driver.basal.pumpWallClock() == null) return RingReadResult(notRead = "pump clock not read")
+        val alarmRows = when (val read = driver.readRing(HistoryRing.ALARM, MAX_RING_ROWS)) {
+            is RingRead.Rows -> read.rows
+            else             -> return RingReadResult(notRead = "alarm ring: $read")
+        }
+        val systemRows = when (val read = driver.readRing(HistoryRing.SYSTEM, MAX_RING_ROWS)) {
+            is RingRead.Rows -> read.rows
+            else             -> return RingReadResult(alarmRows = alarmRows.size, notRead = "system ring: $read")
+        }
+        val generation = ledger.newest(serial)?.generation ?: 1
+        var imported = 0
+        for (row in alarmRows) {
+            val event = (YpsoHistory.classify(row) as? YpsoDecoding.Ok)?.value as? HistoryEvent.Alarm
+            if (event == null) {
+                aapsLogger.info(LTag.PUMP, "YpsoPump alarm row type ${row.type} at ${row.pumpWallClock}, sequence ${row.sequence}")
+                continue
+            }
+            val time = driver.basal.phoneTimeOf(row.pumpWallClock)
+            if (time == null) {
+                aapsLogger.info(LTag.PUMP, "YpsoPump alarm row at ${row.pumpWallClock} has no phone time")
+                continue
+            }
+            if (pumpSync.insertTherapyEventIfNewWithTimestamp(time, teType(event.alarm), null, ypsoPumpId(generation, row.sequence), PumpType.YPSOPUMP, serial)) imported++
+        }
+        for (row in systemRows) {
+            aapsLogger.debug(LTag.PUMP, "YpsoPump system history row: type ${row.type}, values ${row.value1} ${row.value2} ${row.value3}, sequence ${row.sequence}, at ${row.pumpWallClock}")
+        }
+        aapsLogger.info(LTag.PUMP, "YpsoPump rings read: ${alarmRows.size} alarm rows, $imported new alarm events, ${systemRows.size} system rows")
+        return RingReadResult(alarmRows.size, imported, systemRows.size)
     }
 
     private fun keyResult(check: KeyCheck): PumpEnactResult = when (check) {
@@ -808,5 +883,8 @@ class YpsoPumpPlugin(
 
         /** KeepAliveWorker's STATUS_UPDATE_FREQUENCY: it reads status when the last read is older than this. */
         const val STATUS_OUTDATED_MILLIS = 15 * 60_000L
+
+        /** Chosen: newest rows read from each of the alarm and system rings in one command. */
+        const val MAX_RING_ROWS = 20
     }
 }

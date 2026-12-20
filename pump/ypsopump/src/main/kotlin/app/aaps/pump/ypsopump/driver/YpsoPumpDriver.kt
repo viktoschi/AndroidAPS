@@ -9,11 +9,14 @@ import app.aaps.pump.ypsopump.history.HistoryOutcome
 import app.aaps.pump.ypsopump.history.HistoryPump
 import app.aaps.pump.ypsopump.history.HistoryScan
 import app.aaps.pump.ypsopump.history.PumpClockReading
+import app.aaps.pump.ypsopump.history.RingRead
+import app.aaps.pump.ypsopump.protocol.HistoryRing
 import app.aaps.pump.ypsopump.protocol.HistoryRow
 import app.aaps.pump.ypsopump.history.ScanFrom
 import app.aaps.pump.ypsopump.history.ScanLimits
 import app.aaps.pump.ypsopump.history.YpsoHistoryScanner
 import app.aaps.pump.ypsopump.history.YpsoHistorySync
+import app.aaps.pump.ypsopump.history.YpsoRingScanner
 import app.aaps.pump.ypsopump.link.EncryptedRead
 import app.aaps.pump.ypsopump.link.EncryptedWrite
 import app.aaps.pump.ypsopump.link.KeyCheck
@@ -93,6 +96,7 @@ class YpsoPumpDriver(
 
     private val link = YpsoLink(transport, session, aapsLogger, elapsed)
     private val scanner = YpsoHistoryScanner(link, session, wallClock, elapsed, scanLimits)
+    private val ringScanner = YpsoRingScanner(link, session)
     private val scheduleReader = YpsoScheduleReader(link, session, wallClock, elapsed)
 
     /** The pump's basal schedule as read from it since [start]. */
@@ -329,6 +333,20 @@ class YpsoPumpDriver(
         val read = link.read(YpsoCharacteristic.BOLUS_STATUS)
         if (read == EncryptedRead.KeyRejected) synchronized(lock) { if (connectScope === started) keyRejected() }
         return (read as? EncryptedRead.Body)?.let { (YpsoStatus.decodeBolusStatus(it.body) as? YpsoDecoding.Ok)?.value }
+    }
+
+    /** Reads up to [maxRows] newest rows of [ring] on the link the queue opened. */
+    suspend fun readRing(ring: HistoryRing, maxRows: Int): RingRead {
+        val started = synchronized(lock) {
+            val scope = connectScope ?: return RingRead.NotConnected
+            if (!hasKey) return RingRead.NotConnected
+            scope
+        }
+        val read = ringScanner.read(ring, maxRows)
+        synchronized(lock) {
+            if (read == RingRead.KeyRejected && connectScope === started) keyRejected()
+        }
+        return read
     }
 
     /**

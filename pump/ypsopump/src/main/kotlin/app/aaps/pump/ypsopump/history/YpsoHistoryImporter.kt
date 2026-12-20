@@ -11,6 +11,7 @@ import app.aaps.core.interfaces.pump.PumpSuspendSync
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.BolusStatus
+import app.aaps.pump.ypsopump.protocol.HistoryAlarm
 import app.aaps.pump.ypsopump.protocol.HistoryEvent
 import app.aaps.pump.ypsopump.protocol.RunningBolusKind
 import app.aaps.pump.ypsopump.protocol.SlowBolus
@@ -31,6 +32,13 @@ fun ypsoPumpId(generation: Int, sequence: Long): Long {
 private const val MAX_SEQUENCE = 0xFFFF_FFFFL
 
 val RowKey.pumpId: Long get() = ypsoPumpId(generation, sequence)
+
+/** The therapy event type AAPS knows for a pump alarm. */
+internal fun teType(alarm: HistoryAlarm): TE.Type = when (alarm) {
+    HistoryAlarm.BATTERY_EMPTY                -> TE.Type.BATTERY_EMPTY
+    HistoryAlarm.NO_CARTRIDGE,
+    HistoryAlarm.CARTRIDGE_EMPTY              -> TE.Type.RESERVOIR_EMPTY
+}
 
 /**
  * What the import of one row came to, and the problem it shows, if any. [bound] is the bolus attempt the row bound,
@@ -99,6 +107,7 @@ class YpsoHistoryImporter(
             HistoryEvent.PumpRunning             -> imported { PumpSuspendSync.ended(pumpSync, time, record.id, PumpType.YPSOPUMP, serial) }
             HistoryEvent.RewindFinished          -> record.therapyEvent(TE.Type.INSULIN_CHANGE, null)
             HistoryEvent.PrimingFinished         -> record.therapyEvent(TE.Type.NOTE, primingNote)
+            is HistoryEvent.Alarm                -> record.therapyEvent(teType(event.alarm), null)
             is HistoryEvent.BolusRunning         ->
                 if (event.kind == RunningBolusKind.STANDARD) record.bound(row.key, null) ?: ignored()
                 else {
