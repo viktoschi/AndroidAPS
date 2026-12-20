@@ -25,7 +25,10 @@ data class HistoryRow(
 
 enum class RunningBolusKind { STANDARD, EXTENDED, COMBINATION }
 
-enum class HistoryAlarm { BATTERY_EMPTY, NO_CARTRIDGE, CARTRIDGE_EMPTY }
+enum class HistoryAlarm {
+    BATTERY_REMOVED, BATTERY_EMPTY, REUSABLE_ERROR, NO_CARTRIDGE, CARTRIDGE_EMPTY, OCCLUSION, AUTO_STOP, LIPO_DISCHARGED,
+    BATTERY_REJECTED
+}
 
 sealed interface HistoryEvent {
 
@@ -41,7 +44,8 @@ sealed interface HistoryEvent {
     data class TimeSet(val time: LocalTime) : HistoryEvent
     data object PrimingFinished : HistoryEvent
     data object RewindFinished : HistoryEvent
-    data class Alarm(val alarm: HistoryAlarm) : HistoryEvent
+    /** [value1] to [value3] are the parameters the alarm carries; alarms without parameters leave them 0. */
+    data class Alarm(val alarm: HistoryAlarm, val value1: Int = 0, val value2: Int = 0, val value3: Int = 0) : HistoryEvent
     data class ProgramChanged(val program: BasalProgram) : HistoryEvent
 }
 
@@ -102,9 +106,15 @@ object YpsoHistory {
 
             4    -> ok(HistoryEvent.PrimingFinished)
             16   -> ok(HistoryEvent.RewindFinished)
-            101  -> ok(HistoryEvent.Alarm(HistoryAlarm.BATTERY_EMPTY))
+            100  -> ok(HistoryEvent.Alarm(HistoryAlarm.BATTERY_REMOVED))
+            101  -> ok(HistoryEvent.Alarm(HistoryAlarm.BATTERY_EMPTY, value1))
+            102  -> ok(HistoryEvent.Alarm(HistoryAlarm.REUSABLE_ERROR, value1, value2, value3))
             103  -> ok(HistoryEvent.Alarm(HistoryAlarm.NO_CARTRIDGE))
             104  -> ok(HistoryEvent.Alarm(HistoryAlarm.CARTRIDGE_EMPTY))
+            105  -> ok(HistoryEvent.Alarm(HistoryAlarm.OCCLUSION, value1))
+            106  -> ok(HistoryEvent.Alarm(HistoryAlarm.AUTO_STOP))
+            107  -> ok(HistoryEvent.Alarm(HistoryAlarm.LIPO_DISCHARGED, value1))
+            108  -> ok(HistoryEvent.Alarm(HistoryAlarm.BATTERY_REJECTED, value1))
             else -> YpsoDecoding.NotUnderstood("history type $type")
         }
     }

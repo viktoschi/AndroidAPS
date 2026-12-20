@@ -34,9 +34,39 @@ val RowKey.pumpId: Long get() = ypsoPumpId(generation, sequence)
 
 /** The therapy event type AAPS knows for a pump alarm. */
 internal fun teType(alarm: HistoryAlarm): TE.Type = when (alarm) {
-    HistoryAlarm.BATTERY_EMPTY                -> TE.Type.BATTERY_EMPTY
+    HistoryAlarm.BATTERY_REMOVED,
+    HistoryAlarm.REUSABLE_ERROR,
+    HistoryAlarm.BATTERY_REJECTED             -> TE.Type.NOTE
+    HistoryAlarm.BATTERY_EMPTY,
+    HistoryAlarm.LIPO_DISCHARGED              -> TE.Type.BATTERY_EMPTY
     HistoryAlarm.NO_CARTRIDGE,
     HistoryAlarm.CARTRIDGE_EMPTY              -> TE.Type.RESERVOIR_EMPTY
+    HistoryAlarm.OCCLUSION                    -> TE.Type.OCCLUSION
+    HistoryAlarm.AUTO_STOP                    -> TE.Type.PUMP_STOPPED
+}
+
+/** The note AAPS keeps with a pump alarm, naming the alarm and the parameters it carries. */
+internal fun alarmNote(event: HistoryEvent.Alarm): String? {
+    val text = when (event.alarm) {
+        HistoryAlarm.BATTERY_REMOVED    -> "Pump battery removed"
+        HistoryAlarm.BATTERY_EMPTY      -> "Pump battery empty"
+        HistoryAlarm.REUSABLE_ERROR     -> "Pump error"
+        HistoryAlarm.NO_CARTRIDGE       -> return null
+        HistoryAlarm.CARTRIDGE_EMPTY    -> return null
+        HistoryAlarm.OCCLUSION          -> "Occlusion"
+        HistoryAlarm.AUTO_STOP          -> return null
+        HistoryAlarm.LIPO_DISCHARGED    -> "Pump internal battery discharged"
+        HistoryAlarm.BATTERY_REJECTED   -> "Pump battery rejected"
+    }
+    val parameters = when (event.alarm) {
+        HistoryAlarm.BATTERY_EMPTY,
+        HistoryAlarm.OCCLUSION,
+        HistoryAlarm.LIPO_DISCHARGED,
+        HistoryAlarm.BATTERY_REJECTED -> listOf(event.value1)
+        HistoryAlarm.REUSABLE_ERROR   -> listOf(event.value1, event.value2, event.value3)
+        else                          -> emptyList()
+    }
+    return if (parameters.any { it != 0 }) "$text (${parameters.joinToString(" ")})" else text
 }
 
 /**
@@ -106,7 +136,7 @@ class YpsoHistoryImporter(
             HistoryEvent.PumpRunning             -> imported { PumpSuspendSync.ended(pumpSync, time, record.id, PumpType.YPSOPUMP, serial) }
             HistoryEvent.RewindFinished          -> record.therapyEvent(TE.Type.INSULIN_CHANGE, null)
             HistoryEvent.PrimingFinished         -> record.therapyEvent(TE.Type.NOTE, primingNote)
-            is HistoryEvent.Alarm                -> record.therapyEvent(teType(event.alarm), null)
+            is HistoryEvent.Alarm                -> record.therapyEvent(teType(event.alarm), alarmNote(event))
             is HistoryEvent.BolusRunning         ->
                 if (event.kind == RunningBolusKind.STANDARD) record.bound(row.key, null) ?: ignored()
                 else {

@@ -2,6 +2,10 @@ package app.aaps.pump.ypsopump
 
 import app.aaps.core.data.model.TE
 import app.aaps.pump.ypsopump.history.HistoryOutcome
+import app.aaps.pump.ypsopump.history.HistoryPhone
+import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_VALUE
+import app.aaps.pump.ypsopump.protocol.YpsoDecoding
+import app.aaps.pump.ypsopump.protocol.YpsoHistory
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -63,6 +67,25 @@ class YpsoPumpRingsPluginTest {
         assertThat(again.outcome!!.alarmRows).isEqualTo(20)
         assertThat(again.outcome!!.importedAlarms).isEqualTo(0)
         assertThat(rig.aaps.events).hasSize(before)
+    }
+
+    @Test
+    fun `an occlusion alarm row becomes an occlusion therapy event with its value`() {
+        rig.ready()
+        readHistory()
+        rig.radio.rewrite = { characteristic, _, body ->
+            if (characteristic == ALARM_VALUE) {
+                val row = (YpsoHistory.decodeRow(body) as? YpsoDecoding.Ok)?.value
+                if (row?.type == 101) HistoryPhone.encode(row.copy(type = 105, value1 = 12)) else null
+            } else null
+        }
+
+        val command = readRings()
+
+        assertThat(command.outcome!!.success).isTrue()
+        val occlusion = rig.aaps.events.filter { it.type == TE.Type.OCCLUSION }
+        assertThat(occlusion).isNotEmpty()
+        assertThat(occlusion.map { it.note }.toSet()).containsExactly("Occlusion (12)")
     }
 
     @Test

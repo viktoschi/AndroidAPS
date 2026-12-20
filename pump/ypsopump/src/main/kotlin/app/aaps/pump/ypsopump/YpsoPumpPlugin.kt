@@ -68,6 +68,7 @@ import app.aaps.pump.ypsopump.history.YpsoHistoryAlerts
 import app.aaps.pump.ypsopump.history.YpsoHistoryImporter
 import app.aaps.pump.ypsopump.history.YpsoHistoryLedger
 import app.aaps.pump.ypsopump.history.YpsoHistorySync
+import app.aaps.pump.ypsopump.history.alarmNote
 import app.aaps.pump.ypsopump.history.teType
 import app.aaps.pump.ypsopump.history.ypsoPumpId
 import app.aaps.pump.ypsopump.keys.YpsoStringNonKey
@@ -660,7 +661,7 @@ class YpsoPumpPlugin(
                 aapsLogger.info(LTag.PUMP, "YpsoPump alarm row at ${row.pumpWallClock} has no phone time")
                 continue
             }
-            if (pumpSync.insertTherapyEventIfNewWithTimestamp(time, teType(event.alarm), null, ypsoPumpId(generation, row.sequence), PumpType.YPSOPUMP, serial)) imported++
+            if (pumpSync.insertTherapyEventIfNewWithTimestamp(time, teType(event.alarm), alarmNote(event), ypsoPumpId(generation, row.sequence), PumpType.YPSOPUMP, serial)) imported++
         }
         for (row in systemRows) {
             aapsLogger.debug(LTag.PUMP, "YpsoPump system history row: type ${row.type}, values ${row.value1} ${row.value2} ${row.value3}, sequence ${row.sequence}, at ${row.pumpWallClock}")
