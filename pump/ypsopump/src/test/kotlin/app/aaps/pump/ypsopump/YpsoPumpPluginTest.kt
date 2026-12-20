@@ -33,9 +33,6 @@ import app.aaps.pump.ypsopump.keys.YpsoStringNonKey
 import app.aaps.pump.ypsopump.link.KeyCheck
 import app.aaps.pump.ypsopump.session.SessionStore
 import app.aaps.pump.ypsopump.session.StoredSession
-import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic
-import app.aaps.pump.ypsopump.protocol.ble.GattWrite
-import app.aaps.pump.ypsopump.protocol.ble.YpsoBleTransport
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -102,13 +99,6 @@ class YpsoPumpPluginTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pump = YpsoPumpEmulator(random = Random(21))
     private val emulator = YpsoEmulatorBleTransport(pump, scope = scope, callbackTimeoutMillis = 300, frameMillis = 1)
-    private val writes = mutableListOf<YpsoCharacteristic>()
-    private val transport: YpsoBleTransport = object : YpsoBleTransport by emulator {
-        override suspend fun write(characteristic: YpsoCharacteristic, value: ByteArray): GattWrite {
-            synchronized(writes) { writes += characteristic }
-            return emulator.write(characteristic, value)
-        }
-    }
     private val stored = mutableMapOf<String, String>()
     private val preferences: Preferences = mock {
         on { get(any<StringNonPreferenceKey>()) } doAnswer { stored[(it.arguments[0] as StringNonPreferenceKey).key] ?: "" }
@@ -149,7 +139,7 @@ class YpsoPumpPluginTest {
     }
     private val plugin = YpsoPumpPlugin(
         app.aaps.shared.tests.AAPSLoggerTest(), rh, preferences, commandQueue, notificationManager, mock<BlePreCheck>(),
-        transport, hookedStore, TestVault(), pumpSync, uel, mock<YpsoHistoryLedger> {
+        emulator, hookedStore, TestVault(), pumpSync, uel, mock<YpsoHistoryLedger> {
             on { tempBasalAttempts } doReturn mock()
             on { bolusAttempts } doReturn mock()
         }, mock<PersistenceLayer>(), mock<BolusProgressData>(), mock<ConcentrationHelper>(), { FakeResult() }
@@ -190,25 +180,6 @@ class YpsoPumpPluginTest {
     }
 
     @Test
-    fun `an extended bolus start sends nothing to the pump`() = runBlocking {
-        pair()
-        plugin.getPumpStatus("test")
-        val commands = pump.state(linkUp = true).commands
-        synchronized(writes) { writes.clear() }
-
-        val result = plugin.setExtendedBolus(1.0, 30)
-        assertThat(pump.state(linkUp = true).commands).isEqualTo(commands)
-        assertThat(synchronized(writes) { writes.toList() }).isEmpty()
-        val profileAnswer = plugin.setNewBasalProfile(profile())
-
-        assertThat(result.success).isFalse()
-        assertThat(listOf(result, profileAnswer).map { it.enacted }).containsExactly(false, false)
-        assertThat(synchronized(writes) { writes.toSet() }).containsExactly(YpsoCharacteristic.SETTING_ID)
-        assertThat(pump.state(linkUp = true).boluses).isEmpty()
-        assertThat(pump.state(linkUp = true).tempBasal).isNull()
-    }
-
-    @Test
     fun `the pump description is the driver's own`() {
         val description = plugin.pumpDescription
         assertThat(description.pumpType).isEqualTo(PumpType.YPSOPUMP)
@@ -217,6 +188,7 @@ class YpsoPumpPluginTest {
         assertThat(description.needsManualTDDLoad).isFalse()
         assertThat(description.isRefillingCapable).isFalse()
         assertThat(description.isSetBasalProfileCapable).isFalse()
+        assertThat(description.extendedBolusMaxAmount).isEqualTo(30.0)
     }
 
     @Test

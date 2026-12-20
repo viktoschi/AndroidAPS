@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ypsopump">YpsoPump</string>
-    <string name="ypsopump_description">Pump integration for the mylife YpsoPump: standard boluses and temporary basals, no extended bolus yet</string>
-    <string name="ypsopump_no_delivery">This YpsoPump driver gives no extended bolus yet</string>
+    <string name="ypsopump_description">Pump integration for the mylife YpsoPump: standard and extended boluses and temporary basals</string>
     <string name="ypsopump_no_basal_program">The YpsoPump runs this profile\'s basal rates. It takes no basal program over Bluetooth, so nothing was sent to it.</string>
     <string name="ypsopump_profile_not_from_midnight">This profile\'s basal does not start at 00:00, so the YpsoPump cannot hold it, and AAPS does not treat it as set. Switch to a profile whose basal starts at 00:00.</string>
     <string name="ypsopump_profile_off_the_hour">This profile changes its basal rate at %1$s. The YpsoPump gives one rate for each full hour, so it cannot give this profile, and AAPS does not treat it as set. Switch to a profile whose rates change only on the full hour.</string>
@@ -112,5 +111,12 @@
     <string name="ypsopump_extended_still_held">AAPS counts one as running until the pump\'s history shows its end.</string>
     <string name="ypsopump_extended_not_stopped">The pump still gives its extended bolus: %1$s</string>
     <string name="ypsopump_extended_stop_unknown">The pump\'s answer was lost, so its extended bolus may have stopped. AAPS counts it as running until the pump\'s history says. %1$s</string>
+    <string name="ypsopump_extended_started">The pump started the extended bolus.</string>
+    <string name="ypsopump_extended_not_started">The pump did not start the extended bolus: %1$s</string>
+    <string name="ypsopump_extended_start_unknown">The pump\'s answer was lost, so it may give the extended bolus. AAPS counts %1$.2f U over %2$d min until the pump\'s history settles it: do not start it again. %3$s</string>
+    <string name="ypsopump_extended_not_recorded">AAPS did not record the extended bolus, so it was not sent.</string>
+    <string name="ypsopump_extended_out_of_range">The pump takes %3$s to %4$s U in steps of %3$s U over %5$d to %6$d min in steps of %7$d min, not %1$s U over %2$d min. Nothing was sent.</string>
+    <string name="ypsopump_extended_running">The pump is giving an extended or combination bolus. Nothing was sent.</string>
+    <string name="ypsopump_extended_counted">AAPS counts an extended bolus now. Nothing was sent.</string>
     <string name="ypsopump_extended_not_read">The pump could not be read; nothing was sent. %1$s</string>
 </resources>

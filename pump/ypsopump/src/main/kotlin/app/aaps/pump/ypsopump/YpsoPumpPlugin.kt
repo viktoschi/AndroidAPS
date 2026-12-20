@@ -47,6 +47,8 @@ import app.aaps.pump.ypsopump.bolus.BolusRecords
 import app.aaps.pump.ypsopump.bolus.BolusRefusal
 import app.aaps.pump.ypsopump.bolus.ExtendedCancelOutcome
 import app.aaps.pump.ypsopump.bolus.ExtendedRecords
+import app.aaps.pump.ypsopump.bolus.ExtendedRefusal
+import app.aaps.pump.ypsopump.bolus.ExtendedStartOutcome
 import app.aaps.pump.ypsopump.bolus.YpsoBoluses
 import app.aaps.pump.ypsopump.bolus.YpsoExtendedBoluses
 import app.aaps.pump.ypsopump.compose.YpsoComposeContent
@@ -235,7 +237,7 @@ class YpsoPumpPlugin(
 
     private val bolusRecords = BolusRecords(pumpSync, ledger)
 
-    private val extendedRecords = ExtendedRecords(persistenceLayer, ledger) { now() }
+    private val extendedRecords = ExtendedRecords(pumpSync, persistenceLayer, ledger) { now() }
 
     /** When this plugin last started: a write from before then, if it went out, went out before. */
     @Volatile private var startedAt: Long? = null
@@ -253,11 +255,12 @@ class YpsoPumpPlugin(
     )
 
     private val extendedBoluses = YpsoExtendedBoluses(
-        driver,
+        driver, extendedRecords, ledger,
         readHistory = { serial -> driver.readHistory(serial, history).also { queueScheduleRead() } },
         holdsRunning = { serial -> persistenceLayer.getExtendedBolusActiveAt(now())?.ids?.let { it.pumpType == PumpType.YPSOPUMP && it.pumpSerial == serial } == true },
+        countsOne = { persistenceLayer.getExtendedBolusActiveAt(now()) != null },
         serial = { identity?.serial },
-        aapsLogger = aapsLogger, pause = { pause(it) }
+        aapsLogger = aapsLogger, now = { now() }, pause = { pause(it) }
     )
 
     private val tempBasals = YpsoTempBasals(
@@ -557,9 +560,6 @@ class YpsoPumpPlugin(
 
     private fun result(success: Boolean, comment: Int) = pumpEnactResultProvider().success(success).comment(rh.gs(comment))
 
-    // This driver starts no extended bolus yet: no such command reaches the pump.
-    private fun noDelivery(): PumpEnactResult = pumpEnactResultProvider().success(false).enacted(false).comment(rh.gs(R.string.ypsopump_no_delivery))
-
     /** A standard bolus of [DetailedBolusInfo.insulin] in pump units, as the concentration wrapper hands it over. */
     override suspend fun deliverTreatment(detailedBolusInfo: DetailedBolusInfo): PumpEnactResult =
         bolusResult(boluses.deliver(detailedBolusInfo.insulin, detailedBolusInfo.bolusType))
@@ -646,7 +646,42 @@ class YpsoPumpPlugin(
         Refusal.RestartNotAcknowledged   -> rh.gs(R.string.ypsopump_tbr_restart)
         Refusal.ClockOff                 -> rh.gs(R.string.ypsopump_tbr_clock_off)
     }
-    override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult = noDelivery()
+
+    /** [insulin] in pump units, as the concentration wrapper hands it over. */
+    override suspend fun setExtendedBolus(insulin: Double, durationInMinutes: Int): PumpEnactResult {
+        val outcome = extendedBoluses.start(insulin, durationInMinutes)
+        when (outcome) {
+            ExtendedStartOutcome.Started         -> queueHistoryRead()
+            is ExtendedStartOutcome.StartUnknown -> queueStatusRead(R.string.ypsopump_extended_check_status)
+            else                                 -> Unit
+        }
+        val result = pumpEnactResultProvider().success(outcome.success).enacted(outcome.success)
+        return result.comment(
+            when (outcome) {
+                ExtendedStartOutcome.Started         -> rh.gs(R.string.ypsopump_extended_started)
+                is ExtendedStartOutcome.NotStarted   -> rh.gs(R.string.ypsopump_extended_not_started, outcome.reason)
+                is ExtendedStartOutcome.StartUnknown -> rh.gs(R.string.ypsopump_extended_start_unknown, insulin(outcome.centiUnits), outcome.minutes, outcome.reason)
+                is ExtendedStartOutcome.Refused      -> extendedRefusalText(outcome.refusal)
+                is ExtendedStartOutcome.NotRead      -> rh.gs(R.string.ypsopump_extended_not_read, outcome.reason)
+                ExtendedStartOutcome.NotRecorded     -> rh.gs(R.string.ypsopump_extended_not_recorded)
+                ExtendedStartOutcome.Abandoned       -> rh.gs(R.string.ypsopump_tbr_abandoned)
+            }
+        )
+    }
+
+    private fun extendedRefusalText(refusal: ExtendedRefusal): String = when (refusal) {
+        is ExtendedRefusal.OutOfRange          -> rh.gs(
+            R.string.ypsopump_extended_out_of_range, ch.fromPump(PumpInsulin(refusal.units)), refusal.minutes, insulin(YpsoLimits.BOLUS_STEP_CENTI_UNITS),
+            insulin(YpsoLimits.EXTENDED_BOLUS_MAX_CENTI_UNITS), YpsoLimits.EXTENDED_BOLUS_MIN_MINUTES, YpsoLimits.EXTENDED_BOLUS_MAX_MINUTES, YpsoLimits.EXTENDED_BOLUS_MINUTE_STEP
+        )
+        ExtendedRefusal.NoPump                 -> rh.gs(R.string.ypsopump_tbr_no_pump)
+        ExtendedRefusal.RestartNotAcknowledged -> rh.gs(R.string.ypsopump_tbr_restart)
+        ExtendedRefusal.PumpStopped            -> rh.gs(R.string.ypsopump_tbr_pump_stopped)
+        ExtendedRefusal.NoInsulin              -> rh.gs(R.string.ypsopump_tbr_no_insulin)
+        is ExtendedRefusal.AboveLevel          -> rh.gs(R.string.ypsopump_bolus_above_level, insulin(refusal.levelCentiUnits))
+        ExtendedRefusal.SlowBolusRunning       -> rh.gs(R.string.ypsopump_extended_running)
+        ExtendedRefusal.AapsCountsOne          -> rh.gs(R.string.ypsopump_extended_counted)
+    }
 
     override suspend fun cancelExtendedBolus(): PumpEnactResult {
         val outcome = extendedBoluses.cancel()
@@ -748,6 +783,7 @@ class YpsoPumpPlugin(
         supportsTDDs = false
         needsManualTDDLoad = false
         isRefillingCapable = false
+        extendedBolusMaxAmount = YpsoLimits.EXTENDED_BOLUS_MAX_CENTI_UNITS / CENTI
     }
 
     override fun manufacturer(): ManufacturerType = ManufacturerType.Ypsomed

@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /**
  * The cancel of an extended bolus through the plugin on the emulator, with the phone's and the pump's time virtual. The
- * square boluses are started on the pump's menu, as the driver starts none yet.
+ * square boluses are started on the pump's menu: the cancel stops whatever runs.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
