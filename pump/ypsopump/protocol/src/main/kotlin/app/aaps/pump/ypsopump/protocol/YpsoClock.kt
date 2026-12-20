@@ -19,6 +19,18 @@ object YpsoClock {
         return calendar { LocalTime.of(body.u8(0), body.u8(1), body.u8(2)) }
     }
 
+    fun encodeDate(date: LocalDate): YpsoEncoding<ByteArray> =
+        if (date.year !in YpsoLimits.PUMP_YEARS) YpsoEncoding.Refused("year ${date.year} outside ${YpsoLimits.PUMP_YEARS}")
+        else YpsoEncoding.Ok(
+            byteArrayOf(
+                date.year.toByte(), (date.year ushr 8).toByte(),
+                date.monthValue.toByte(), date.dayOfMonth.toByte()
+            )
+        )
+
+    fun encodeTime(time: LocalTime): YpsoEncoding<ByteArray> =
+        YpsoEncoding.Ok(byteArrayOf(time.hour.toByte(), time.minute.toByte(), time.second.toByte()))
+
     private inline fun <T> calendar(value: () -> T): YpsoDecoding<T> =
         try {
             YpsoDecoding.Ok(value())
