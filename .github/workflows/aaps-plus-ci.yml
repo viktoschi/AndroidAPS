@@ -8,6 +8,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Which unit tests to run
+        type: choice
+        options: [all, ypsopump]
+        default: all
 
 permissions:
   contents: read
@@ -27,6 +33,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
+      tasks: ${{ steps.scope.outputs.tasks }}
     steps:
       - uses: actions/checkout@v5
         if: ${{ github.event_name == 'push' }}
@@ -42,6 +49,30 @@ jobs:
               - '!_docs/**'
               - '!.github/ISSUE_TEMPLATE/**'
               - '!LICENSE.txt'
+            outside-ypsopump:
+              - '**'
+              - '!pump/ypsopump/**'
+              - '!**/*.md'
+              - '!_docs/**'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!LICENSE.txt'
+      # Upstream's build never takes a test result from the build cache, so every test task runs on every
+      # change. Nothing but :app depends on the YpsoPump modules: a change inside pump/ypsopump runs their
+      # tests and the app's. Any other change, and every push to main, runs the whole suite.
+      - name: Choose the test tasks
+        id: scope
+        env:
+          OUTSIDE: ${{ steps.filter.outputs.outside-ypsopump }}
+          EVENT: ${{ github.event_name }}
+          ASKED: ${{ inputs.scope }}
+        run: |
+          all='testFullDebugUnitTest testDebugUnitTest jvmTest testAndroidHostTest :desktop:shell:test'
+          ypsopump=':pump:ypsopump:testDebugUnitTest :pump:ypsopump:emulator:testDebugUnitTest :pump:ypsopump:protocol:testDebugUnitTest :app:testFullDebugUnitTest'
+          if { [ "$EVENT" = pull_request ] && [ "$OUTSIDE" = false ]; } || [ "$ASKED" = ypsopump ]; then
+            echo "tasks=$ypsopump" >> "$GITHUB_OUTPUT"
+          else
+            echo "tasks=$all" >> "$GITHUB_OUTPUT"
+          fi
 
   unit-tests:
     needs: changes
@@ -67,11 +98,11 @@ jobs:
           org.gradle.workers.max=3
           kotlin.daemon.jvm.options=-Xmx4g
           EOF
-      # The same task set as upstream's unit-tests.yml.
+      # The whole suite is the same task set as upstream's unit-tests.yml.
       - name: Unit tests
-        run: >-
-          ./gradlew --console=plain --continue
-          testFullDebugUnitTest testDebugUnitTest jvmTest testAndroidHostTest :desktop:shell:test
+        env:
+          TASKS: ${{ needs.changes.outputs.tasks }}
+        run: ./gradlew --console=plain --continue $TASKS
       - name: Upload test reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@v4
