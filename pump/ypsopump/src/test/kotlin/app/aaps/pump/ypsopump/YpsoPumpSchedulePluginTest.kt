@@ -110,6 +110,7 @@ class YpsoPumpSchedulePluginTest {
     )
 
     init {
+        plugin.elapsed = { System.nanoTime() / 1_000_000 }
         pump.switchProgramOnPump(BasalProgram.A)
         repeat(24) { hour ->
             pump.setHourlyRateOnPump(BasalProgram.A, hour, A[hour] / 100.0)

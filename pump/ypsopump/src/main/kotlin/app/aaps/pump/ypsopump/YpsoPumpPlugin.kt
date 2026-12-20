@@ -1,5 +1,6 @@
 package app.aaps.pump.ypsopump
 
+import android.os.SystemClock
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.data.pump.defs.ManufacturerType
 import app.aaps.core.data.pump.defs.PumpDescription
@@ -188,8 +189,8 @@ class YpsoPumpPlugin(
     /** A wait on the queue's thread. Only tests replace it, with one that moves their virtual time. */
     internal var pause: suspend (Long) -> Unit = { delay(it) }
 
-    /** Monotonic time, which a change of the phone's clock does not move. Only tests replace it, as [now]. */
-    internal var elapsed: () -> Long = { System.nanoTime() / 1_000_000 }
+    /** Time since boot, deep sleep included, which a change of the phone's clock does not move. Only tests replace it, as [now]. */
+    internal var elapsed: () -> Long = SystemClock::elapsedRealtime
 
     val driver: YpsoPumpDriver = YpsoPumpDriver(
         transport, YpsoSession(sessionStore, keyVault), alerts, aapsLogger, Dispatchers.IO,
@@ -224,7 +225,7 @@ class YpsoPumpPlugin(
 
     private val history = YpsoHistorySync(
         ledger, YpsoHistoryImporter(pumpSync, persistenceLayer, ledger, rh.gs(R.string.ypsopump_priming_finished)), historyAlerts, aapsLogger,
-        now = { now() }, afterImport = { serial, read ->
+        now = { now() }, elapsed = { elapsed() }, afterImport = { serial, read ->
             settleTempBasal(serial)
             extendedRecords.settle(serial, read, startedAt)
             bolusRecords.settle(serial, read)
@@ -734,7 +735,7 @@ class YpsoPumpPlugin(
     override val lastBolusAmount: StateFlow<PumpInsulin?> = driver.reading.mapState { null }
     /** The confirmed schedule's rate at the pump's hour; 0, on which AAPS does not loop, while none is confirmed. */
     override val baseBasalRate: PumpRate
-        get() = PumpRate(driver.basal.pumpHour(now())?.let(driver.basal::confirmedRate)?.div(100.0) ?: 0.0)
+        get() = PumpRate(driver.basal.pumpHour()?.let(driver.basal::confirmedRate)?.div(100.0) ?: 0.0)
     override val reservoirLevel: StateFlow<PumpInsulin?> =
         driver.reading.mapState { reading -> (reading?.status?.reservoir as? Reservoir.Level)?.let { PumpInsulin(it.centiUnits / 100.0) } }
 

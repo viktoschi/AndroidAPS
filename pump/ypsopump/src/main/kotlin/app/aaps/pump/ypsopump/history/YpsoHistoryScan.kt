@@ -15,6 +15,8 @@ import app.aaps.pump.ypsopump.protocol.YpsoLimits
 import app.aaps.pump.ypsopump.protocol.YpsoStatus
 import app.aaps.pump.ypsopump.session.YpsoSession
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -37,8 +39,22 @@ sealed interface ScanFrom {
  */
 data class ResumePoint(val cursor: Long, val headSequence: Long, val rowSequence: Long, val ringIndex: Int)
 
-/** The pump clock read once, at phone time [phoneMillis] give or take [uncertaintyMillis]. */
-data class PumpClockReading(val pumpWallClock: LocalDateTime, val phoneMillis: Long, val uncertaintyMillis: Long)
+/** The pump clock read once, at phone time [phoneMillis] and monotonic time [elapsedMillis], give or take [uncertaintyMillis]. */
+data class PumpClockReading(val pumpWallClock: LocalDateTime, val phoneMillis: Long, val uncertaintyMillis: Long, val elapsedMillis: Long) {
+
+    /** The pump's wall clock at monotonic time [elapsedMillis]: the pump's clock does not move when the phone's does. */
+    fun carriedTo(elapsedMillis: Long): LocalDateTime = pumpWallClock.plus(Duration.ofMillis(elapsedMillis - this.elapsedMillis))
+}
+
+/** The pump's time of day, read over the monotonic [span], with the phone's clock as it stood at the end of it. */
+class TimeRead(val wall: LocalTime, val span: LongRange, private val phoneAfter: Long) {
+
+    fun reading(date: LocalDate): PumpClockReading {
+        val length = span.last - span.first
+        val half = (length + 1) / 2
+        return PumpClockReading(date.atTime(wall), phoneAfter - half, half, span.first + length / 2)
+    }
+}
 
 sealed interface ScanEnd {
 
@@ -118,6 +134,7 @@ class YpsoHistoryScanner(
     private val link: YpsoLink,
     private val session: YpsoSession,
     private val now: () -> Long,
+    private val elapsed: () -> Long,
     private val limits: ScanLimits = ScanLimits()
 ) {
 
@@ -262,25 +279,24 @@ class YpsoHistoryScanner(
 
         /** Midnight can fall between the date and the time read only when the time read is no further into the day than the two reads took. */
         private suspend fun readClock(): PumpClockReading {
-            val started = now()
+            val started = elapsed()
             val dateBefore = clockPart(YpsoCharacteristic.SYSTEM_DATE, YpsoClock::decodeDate)
             var time = timeRead()
             var date = dateBefore
-            if (time.first.toSecondOfDay() * 1_000L <= time.second.last - started) {
+            if (time.wall.toSecondOfDay() * 1_000L <= time.span.last - started) {
                 date = clockPart(YpsoCharacteristic.SYSTEM_DATE, YpsoClock::decodeDate)
                 if (date != dateBefore) {
                     time = timeRead()
                     if (clockPart(YpsoCharacteristic.SYSTEM_DATE, YpsoClock::decodeDate) != date) stop(HistoryScan.ClockNotRead("the date changed twice during the clock read"))
                 }
             }
-            val (wall, phone) = time
-            return PumpClockReading(date.atTime(wall), phone.first + (phone.last - phone.first) / 2, (phone.last - phone.first + 1) / 2)
+            return time.reading(date)
         }
 
-        private suspend fun timeRead(): Pair<LocalTime, LongRange> {
-            val before = now()
+        private suspend fun timeRead(): TimeRead {
+            val before = elapsed()
             val time = clockPart(YpsoCharacteristic.SYSTEM_TIME, YpsoClock::decodeTime)
-            return time to before..now()
+            return TimeRead(time, before..elapsed(), now())
         }
 
         private suspend fun <T> clockPart(characteristic: YpsoCharacteristic, decode: (ByteArray) -> YpsoDecoding<T>): T =

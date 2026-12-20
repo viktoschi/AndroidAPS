@@ -42,9 +42,11 @@ class YpsoHistoryScanTest {
 
     private class Bench(val rig: Rig, val radio: ScanRadio, val limits: ScanLimits) {
 
-        val scanner: YpsoHistoryScanner get() = YpsoHistoryScanner(rig.link, rig.session, ::phoneNow, limits)
+        val scanner: YpsoHistoryScanner get() = YpsoHistoryScanner(rig.link, rig.session, ::phoneNow, { rig.test.testScheduler.currentTime }, limits)
 
-        fun phoneNow(): Long = Rig.PHONE_START + rig.test.testScheduler.currentTime
+        var phoneSetBy = 0L
+
+        fun phoneNow(): Long = Rig.PHONE_START + rig.test.testScheduler.currentTime + phoneSetBy
 
         suspend fun scan(from: ScanFrom): HistoryScan = scanner.scan(from)
 
@@ -419,6 +421,19 @@ class YpsoHistoryScanTest {
         assertThat(scan).isInstanceOf(HistoryScan.ClockNotRead::class.java)
         assertThat(bench.rig.link.isReady).isTrue()
         assertThat(bench.rig.link.readStatus()).isInstanceOf(StatusRead.Read::class.java)
+    }
+
+    @Test
+    fun `a phone clock set back while the pump's time is read gives a reading on the phone's new clock`() = runTest {
+        val bench = bench()
+        val ring = bench.ring(11)
+        bench.radio.afterRead = { characteristic, ordinal -> if (characteristic == SYSTEM_TIME && ordinal == 1) bench.phoneSetBy = -3_600_000L }
+
+        val read = bench.scan(ScanFrom.Cursor(ring[10].sequence)).read()
+
+        val offset = Duration.between(wallClock(read.clock.phoneMillis), read.clock.pumpWallClock).toMillis()
+        assertThat(offset).isIn(3_599_000L..3_601_000L)
+        assertThat(read.clock.uncertaintyMillis).isAtLeast(0L)
     }
 
     @Test

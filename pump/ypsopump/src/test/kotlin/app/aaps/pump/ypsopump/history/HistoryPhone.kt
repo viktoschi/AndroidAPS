@@ -87,7 +87,7 @@ class HistoryPhone(
         Room.databaseBuilder(context, YpsoHistoryDatabase::class.java, file).allowMainThreadQueries().build().also { databases += it }
 
     private fun newSync() = YpsoHistorySync(
-        ledger, YpsoHistoryImporter(aaps, aaps.persistence, ledger, PRIMING), alerts, rig.logger, ::now,
+        ledger, YpsoHistoryImporter(aaps, aaps.persistence, ledger, PRIMING), alerts, rig.logger, ::now, { test.testScheduler.currentTime },
         afterImport = { serial, read -> bolusRecords.settle(serial, read) }
     ) { ZoneOffset.UTC }
 

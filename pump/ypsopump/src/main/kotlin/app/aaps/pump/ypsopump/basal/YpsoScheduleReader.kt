@@ -1,6 +1,7 @@
 package app.aaps.pump.ypsopump.basal
 
 import app.aaps.pump.ypsopump.history.PumpClockReading
+import app.aaps.pump.ypsopump.history.TimeRead
 import app.aaps.pump.ypsopump.link.EncryptedRead
 import app.aaps.pump.ypsopump.link.EncryptedWrite
 import app.aaps.pump.ypsopump.link.YpsoLink
@@ -14,7 +15,6 @@ import app.aaps.pump.ypsopump.protocol.YpsoSettings
 import app.aaps.pump.ypsopump.session.YpsoSession
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
-import java.time.LocalTime
 
 /**
  * A basal program as read from the pump: [rates] are its hourly rates in centi-units per hour, from 00:00 to 23:00 on
@@ -49,6 +49,7 @@ class YpsoScheduleReader(
     private val link: YpsoLink,
     private val session: YpsoSession,
     private val now: () -> Long,
+    private val elapsed: () -> Long,
     private val deadlineMillis: Long = DEADLINE_MILLIS
 ) {
 
@@ -106,16 +107,15 @@ class YpsoScheduleReader(
                 time = time()
                 if (date() != date) stop(ScheduleRead.NotRead("the pump's date changed twice during the clock read"))
             }
-            val (wall, phone) = time
-            return PumpClockReading(date.atTime(wall), phone.first + (phone.last - phone.first) / 2, (phone.last - phone.first + 1) / 2)
+            return time.reading(date)
         }
 
         private suspend fun date(): LocalDate = decoded(body(YpsoCharacteristic.SYSTEM_DATE), "pump date", YpsoClock::decodeDate)
 
-        private suspend fun time(): Pair<LocalTime, LongRange> {
-            val before = now()
+        private suspend fun time(): TimeRead {
+            val before = elapsed()
             val time = decoded(body(YpsoCharacteristic.SYSTEM_TIME), "pump time", YpsoClock::decodeTime)
-            return time to before..now()
+            return TimeRead(time, before..elapsed(), now())
         }
 
         private fun <T> decoded(body: ByteArray, what: String, decode: (ByteArray) -> YpsoDecoding<T>): T = when (val decoded = decode(body)) {

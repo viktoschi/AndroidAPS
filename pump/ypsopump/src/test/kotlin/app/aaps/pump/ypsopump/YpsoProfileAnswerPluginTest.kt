@@ -121,6 +121,7 @@ class YpsoProfileAnswerPluginTest {
 
     init {
         plugin.now = { phone }
+        plugin.elapsed = { phone }
         pump.switchProgramOnPump(BasalProgram.A)
         repeat(24) { hour ->
             pump.setHourlyRateOnPump(BasalProgram.A, hour, A[hour] / 100.0)

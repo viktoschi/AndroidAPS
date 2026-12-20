@@ -122,6 +122,7 @@ class YpsoHistorySync(
     private val alerts: YpsoHistoryAlerts,
     private val aapsLogger: AAPSLogger,
     private val now: () -> Long,
+    private val elapsed: () -> Long,
     private val afterImport: suspend (serial: String, read: CompleteRead) -> List<Long> = { _, _ -> emptyList() },
     private val holdsStartRecord: suspend (serial: String) -> Boolean = { false },
     private val zone: () -> ZoneId = ZoneId::systemDefault
@@ -234,9 +235,9 @@ class YpsoHistorySync(
         board.flush()
     }
 
-    /** Also given the clock a schedule read took, so that one alert stands for the pump clock. */
+    /** Also given the clock a schedule read took, so that one alert stands for the pump clock. Compared as it is now. */
     internal fun checkClock(clock: PumpClockReading) {
-        val ahead = clockAheadMillis(clock.pumpWallClock, clock.phoneMillis, zone())
+        val ahead = clockAheadMillis(clock.carriedTo(elapsed()), now(), zone())
         val off = isClockOff(ahead)
         synchronized(lock) {
             if (off && !clockOff) alerts.pumpClockOff(Math.round(ahead / 60_000.0))

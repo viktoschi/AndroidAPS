@@ -84,6 +84,7 @@ class PluginFixture(wrap: (YpsoEmulatorBleTransport) -> YpsoBleTransport = { it 
     val identity = YpsoIdentity(pump.serial, pump.address)
 
     init {
+        plugin.elapsed = { System.nanoTime() / 1_000_000 }
         plugin.setPluginEnabledBlocking(PluginType.PUMP, true)
     }
 

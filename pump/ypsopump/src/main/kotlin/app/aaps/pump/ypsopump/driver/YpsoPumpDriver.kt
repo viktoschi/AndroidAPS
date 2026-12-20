@@ -92,11 +92,11 @@ class YpsoPumpDriver(
 ) {
 
     private val link = YpsoLink(transport, session, aapsLogger, elapsed)
-    private val scanner = YpsoHistoryScanner(link, session, wallClock, scanLimits)
-    private val scheduleReader = YpsoScheduleReader(link, session, wallClock)
+    private val scanner = YpsoHistoryScanner(link, session, wallClock, elapsed, scanLimits)
+    private val scheduleReader = YpsoScheduleReader(link, session, wallClock, elapsed)
 
     /** The pump's basal schedule as read from it since [start]. */
-    val basal = YpsoBasal({ session.rebootCounter }, wallClock)
+    val basal = YpsoBasal({ session.rebootCounter }, wallClock, elapsed)
 
     // Guards address, pendingKey, offers, connecting, connectScope, forgets and every change of reading and problem: they are
     // used from the UI thread, the command queue's thread and the connect scope.
@@ -216,7 +216,7 @@ class YpsoPumpDriver(
                     if (read.rebooted) aapsLogger.info(LTag.PUMP, "YpsoPump restarted; earlier readings dropped")
                     _reading.value = YpsoReading(read.status, at)
                     statusRebootCounter = session.rebootCounter
-                    basal.statusRead(read.status, at)
+                    basal.statusRead(read.status)
                 }
 
                 StatusRead.KeyRejected  -> keyRejected()

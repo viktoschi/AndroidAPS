@@ -117,7 +117,7 @@ class YpsoTempBasals(
      * a float error away from a step landing on it and a tie going down. Null when no rate is confirmed or it is 0.
      */
     fun percentOf(absolute: Double): Long? {
-        val hour = driver.basal.pumpHour(now()) ?: return null
+        val hour = driver.basal.pumpHour() ?: return null
         val rate = driver.basal.confirmedRate(hour)?.takeIf { it > 0 } ?: return null
         if (!absolute.isFinite() || absolute < 0) return -1
         return ceil(absolute * CENTI * CENTI / rate - 0.5 - TIE_TOLERANCE).toLong()
@@ -129,7 +129,7 @@ class YpsoTempBasals(
      */
     suspend fun setAbsolute(absolute: Double, minutes: Int, enforceNew: Boolean, type: PumpSync.TemporaryBasalType): TempBasalOutcome {
         if (absolute == 0.0) return setPercent(0, minutes, enforceNew, type)
-        val hour = driver.basal.pumpHour(now())
+        val hour = driver.basal.pumpHour()
         val rate = hour?.let(driver.basal::confirmedRate)
         val percent = percentOf(absolute)
         val refusal = when {
@@ -202,7 +202,7 @@ class YpsoTempBasals(
      */
     private fun increaseRefusal(): Refusal? {
         val at = now()
-        val wall = driver.basal.pumpWallClock(at)
+        val wall = driver.basal.pumpWallClock()
         val rate = wall?.hour?.let(driver.basal::confirmedRate)
         val clockOff = wall != null && YpsoHistorySync.isClockOff(YpsoHistorySync.clockAheadMillis(wall, at, zone()))
         return when {

@@ -63,6 +63,9 @@ class TempBasalRig(context: Context, val rates: List<Int>, file: String, start: 
     private val context = context
     private val file = file
     @Volatile var phone = start
+
+    /** How far the phone's clock was set from the time the pump and [phone] keep. */
+    @Volatile var phoneClockSetBy = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val pump = YpsoPumpEmulator(clock = { phone }, random = Random(seed))
     val emulator = YpsoEmulatorBleTransport(pump, scope = scope, callbackTimeoutMillis = 300, frameMillis = 0)
@@ -103,7 +106,7 @@ class TempBasalRig(context: Context, val rates: List<Int>, file: String, start: 
     /** What the queue answers when asked whether a custom command of a class, or a command of a type, runs now. */
     @Volatile var running: (Any) -> Boolean = { false }
     val notificationManager: NotificationManager = mock()
-    val aaps = FakeAaps().also { it.now = { phone } }
+    val aaps = FakeAaps().also { it.now = { phone + phoneClockSetBy } }
     private val database = Room.databaseBuilder(context, YpsoHistoryDatabase::class.java, file).allowMainThreadQueries().build()
     val ledger = YpsoHistoryLedger(database)
     val logger = AAPSLoggerTest()
@@ -121,7 +124,7 @@ class TempBasalRig(context: Context, val rates: List<Int>, file: String, start: 
     )
 
     init {
-        plugin.now = { phone }
+        plugin.now = { phone + phoneClockSetBy }
         plugin.elapsed = { phone }
         plugin.pause = { phone += it }
         pump.switchProgramOnPump(BasalProgram.A)

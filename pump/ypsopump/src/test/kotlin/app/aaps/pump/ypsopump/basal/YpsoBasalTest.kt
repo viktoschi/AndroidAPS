@@ -16,16 +16,23 @@ class YpsoBasalTest {
 
     private var reboot: Long? = 7L
     private var phone = at(6)
-    private val basal = YpsoBasal({ reboot }, { phone })
+    private var elapsed: Long? = null
+    private val basal = YpsoBasal({ reboot }, { phone }, { elapsed ?: phone })
 
     /** Phone time of 2026-12-15 [hour]:[minute]:[second] UTC. */
     private fun at(hour: Int, minute: Int = 30, second: Int = 0): Long = LocalDateTime.of(2026, 12, 15, hour, minute, second).toInstant(ZoneOffset.UTC).toEpochMilli()
 
     private fun clock(pumpAhead: Long = 0, phone: Long = at(6)) =
-        PumpClockReading(LocalDateTime.ofEpochSecond(Math.floorDiv(phone + pumpAhead, 1000L), ((phone + pumpAhead) % 1000).toInt() * 1_000_000, ZoneOffset.UTC), phone, 50)
+        PumpClockReading(LocalDateTime.ofEpochSecond(Math.floorDiv(phone + pumpAhead, 1000L), ((phone + pumpAhead) % 1000).toInt() * 1_000_000, ZoneOffset.UTC), phone, 50, phone)
 
     private fun read(rates: List<Int> = A, program: BasalProgram = BasalProgram.A, pumpAhead: Long = 0, phone: Long = this.phone) =
         basal.finished(ScheduleRead.Read(PumpSchedule(program, rates, phone, reboot!!, clock(pumpAhead, phone))), basal.begin())
+
+    /** [block] with monotonic time at [time], on the time base of the readings' phone times. */
+    private fun <T> carriedTo(time: Long, block: () -> T): T {
+        elapsed = time
+        return block().also { elapsed = null }
+    }
 
     private fun minutes(minutes: Double) {
         phone += (minutes * 60_000).toLong()
@@ -45,7 +52,7 @@ class YpsoBasalTest {
     fun `nothing read reports no profile set, no rate and wants a read`() {
         assertThat(basal.check(profile(A))).isEqualTo(ProfileCheck.NotRead)
         assertThat(basal.confirmedRate(3)).isNull()
-        assertThat(basal.pumpHour(at(6))).isNull()
+        assertThat(carriedTo(at(6)) { basal.pumpHour() }).isNull()
         assertThat(basal.wanted).isTrue()
     }
 
@@ -112,18 +119,41 @@ class YpsoBasalTest {
     fun `the newest clock reading gives the pump's hour, whether a history scan or a schedule read took it`() {
         read(phone = at(6))
         basal.scanned(emptyList(), clock(pumpAhead = 3_600_000L, phone = at(7)))
-        assertThat(basal.pumpHour(at(7))).isEqualTo(8)
+        assertThat(carriedTo(at(7)) { basal.pumpHour() }).isEqualTo(8)
         basal.scanned(emptyList(), clock(pumpAhead = 0, phone = at(5)))
-        assertThat(basal.pumpHour(at(7))).isEqualTo(8)
+        assertThat(carriedTo(at(7)) { basal.pumpHour() }).isEqualTo(8)
         read(phone = at(8))
-        assertThat(basal.pumpHour(at(8))).isEqualTo(8)
+        assertThat(carriedTo(at(8)) { basal.pumpHour() }).isEqualTo(8)
+    }
+
+    @Test
+    fun `the pump's clock goes on with monotonic time when the phone's clock is set back`() {
+        phone = at(10)
+        elapsed = MONOTONIC
+        basal.scanned(emptyList(), PumpClockReading(LocalDateTime.of(2026, 12, 15, 10, 30), at(10), 50, MONOTONIC))
+        phone = at(9, 40)
+        elapsed = MONOTONIC + 10 * 60_000L
+        assertThat(basal.pumpHour()).isEqualTo(10)
+        assertThat(basal.pumpWallClock()).isEqualTo(LocalDateTime.of(2026, 12, 15, 10, 40))
+    }
+
+    @Test
+    fun `of two clock readings the one taken later by monotonic time is held, whatever their phone times`() {
+        val newer = PumpClockReading(LocalDateTime.of(2026, 12, 15, 10, 40, 30), at(9, 40), 50, MONOTONIC + 10 * 60_000L)
+        basal.scanned(emptyList(), PumpClockReading(LocalDateTime.of(2026, 12, 15, 10, 30), at(10), 50, MONOTONIC))
+        phone = newer.phoneMillis
+        elapsed = newer.elapsedMillis
+        basal.scanned(emptyList(), newer)
+        assertThat(basal.pumpWallClock()).isEqualTo(newer.pumpWallClock)
+        basal.scanned(emptyList(), PumpClockReading(LocalDateTime.of(2026, 12, 15, 10, 35), at(10, 35), 50, MONOTONIC + 5 * 60_000L))
+        assertThat(basal.pumpWallClock()).isEqualTo(newer.pumpWallClock)
     }
 
     @Test
     fun `the rate is the confirmed schedule's at the pump's hour, not the phone's`() {
         read(pumpAhead = 3 * 3_600_000L)
-        assertThat(basal.pumpHour(at(10))).isEqualTo(13)
-        assertThat(basal.confirmedRate(basal.pumpHour(at(10))!!)).isEqualTo(A[13])
+        assertThat(carriedTo(at(10)) { basal.pumpHour() }).isEqualTo(13)
+        assertThat(basal.confirmedRate(carriedTo(at(10)) { basal.pumpHour() }!!)).isEqualTo(A[13])
     }
 
     @Test
@@ -328,65 +358,65 @@ class YpsoBasalTest {
     @Test
     fun `a status the schedule explains triggers nothing, with or without a temporary basal, whichever way it rounds`() {
         read(List(24) { 101 })
-        basal.statusRead(status(101), at(9))
-        basal.statusRead(status(50, percent = 50), at(9))
-        basal.statusRead(status(51, percent = 50), at(9))
-        basal.statusRead(status(152, percent = 150), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(101)) }
+        carriedTo(at(9)) { basal.statusRead(status(50, percent = 50)) }
+        carriedTo(at(9)) { basal.statusRead(status(51, percent = 50)) }
+        carriedTo(at(9)) { basal.statusRead(status(152, percent = 150)) }
         assertThat(basal.wanted).isFalse()
-        basal.statusRead(status(153, percent = 150), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(153, percent = 150)) }
         assertThat(basal.wanted).isTrue()
     }
 
     @Test
     fun `a status the schedule does not explain at the pump's hour unconfirms it and wants a read`() {
         read(pumpAhead = 2 * 3_600_000L)
-        basal.statusRead(status(A[9].toLong()), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(A[9].toLong())) }
         assertThat(basal.wanted).isTrue()
         assertThat(basal.schedule?.confirmed).isFalse()
 
         read(pumpAhead = 2 * 3_600_000L)
-        basal.statusRead(status(A[11].toLong()), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(A[11].toLong())) }
         assertThat(basal.wanted).isFalse()
     }
 
     @Test
     fun `a status in Stop, at a level of 0 or unknown, or under a 0 percent temporary basal says nothing`() {
         read()
-        basal.statusRead(status(0, mode = PumpMode.STOPPED), at(9))
-        basal.statusRead(status(0, reservoir = Reservoir.Level(0)), at(9))
-        basal.statusRead(status(0, reservoir = Reservoir.Unknown), at(9))
-        basal.statusRead(status(0, percent = 0), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(0, mode = PumpMode.STOPPED)) }
+        carriedTo(at(9)) { basal.statusRead(status(0, reservoir = Reservoir.Level(0))) }
+        carriedTo(at(9)) { basal.statusRead(status(0, reservoir = Reservoir.Unknown)) }
+        carriedTo(at(9)) { basal.statusRead(status(0, percent = 0)) }
         assertThat(basal.wanted).isFalse()
-        basal.statusRead(status(0), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(0)) }
         assertThat(basal.wanted).isTrue()
     }
 
     @Test
     fun `near a full hour of the pump's clock either hour's rate explains a status`() {
         read()
-        basal.statusRead(status(A[10].toLong()), at(9, 58, 30))
-        basal.statusRead(status(A[8].toLong()), at(9, 1, 30))
+        carriedTo(at(9, 58, 30)) { basal.statusRead(status(A[10].toLong())) }
+        carriedTo(at(9, 1, 30)) { basal.statusRead(status(A[8].toLong())) }
         assertThat(basal.wanted).isFalse()
-        basal.statusRead(status(A[10].toLong()), at(9, 57, 30))
+        carriedTo(at(9, 57, 30)) { basal.statusRead(status(A[10].toLong())) }
         assertThat(basal.wanted).isTrue()
     }
 
     @Test
     fun `a read that gives back the same schedule is not repeated for the same rate in the same hour, and is for another rate, hour or schedule`() {
         read()
-        basal.statusRead(status(999), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(999)) }
         assertThat(basal.wanted).isTrue()
         read()
-        basal.statusRead(status(999), at(9, 45))
+        carriedTo(at(9, 45)) { basal.statusRead(status(999)) }
         assertThat(basal.wanted).isFalse()
         assertThat(basal.schedule?.confirmed).isTrue()
-        basal.statusRead(status(998), at(9, 50))
+        carriedTo(at(9, 50)) { basal.statusRead(status(998)) }
         assertThat(basal.wanted).isTrue()
         read()
-        basal.statusRead(status(999), at(10))
+        carriedTo(at(10)) { basal.statusRead(status(999)) }
         assertThat(basal.wanted).isTrue()
         read(A.map { it + 1 })
-        basal.statusRead(status(999), at(9))
+        carriedTo(at(9)) { basal.statusRead(status(999)) }
         assertThat(basal.wanted).isTrue()
     }
 
@@ -395,7 +425,7 @@ class YpsoBasalTest {
         read()
         basal.reset()
         assertThat(basal.schedule).isNull()
-        assertThat(basal.pumpHour(at(9))).isNull()
+        assertThat(carriedTo(at(9)) { basal.pumpHour() }).isNull()
         assertThat(basal.wanted).isTrue()
     }
 
@@ -460,5 +490,8 @@ class YpsoBasalTest {
     private companion object {
 
         val A = List(24) { 50 + 5 * it }
+
+        /** A monotonic time far from the phone times, as time since boot is. */
+        const val MONOTONIC = 7_200_000L
     }
 }

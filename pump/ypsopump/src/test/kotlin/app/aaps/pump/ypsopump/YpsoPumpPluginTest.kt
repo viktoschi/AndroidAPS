@@ -159,6 +159,7 @@ class YpsoPumpPluginTest {
     @Volatile private var deselected = false
 
     init {
+        plugin.elapsed = { System.nanoTime() / 1_000_000 }
         plugin.setPluginEnabledBlocking(PluginType.PUMP, true)
         plugin.pluginDescription.enforce(EnforcedState.Disabled) { deselected }
     }

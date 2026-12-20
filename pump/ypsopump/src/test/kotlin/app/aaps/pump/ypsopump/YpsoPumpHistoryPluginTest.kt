@@ -115,6 +115,7 @@ class YpsoPumpHistoryPluginTest {
 
     init {
         plugin.now = { phone }
+        plugin.elapsed = { phone }
         plugin.setPluginEnabledBlocking(PluginType.PUMP, true)
     }
 

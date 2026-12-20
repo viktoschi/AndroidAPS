@@ -54,7 +54,7 @@ sealed interface UnfitProfile {
  * restarted, history shows a program change, or a status read shows a rate the held schedule does not explain. A read
  * that failed, and a schedule that differs from the profile, are read again at the growing intervals of [waitBefore].
  */
-class YpsoBasal(private val rebootCounter: () -> Long?, private val now: () -> Long = System::currentTimeMillis) {
+class YpsoBasal(private val rebootCounter: () -> Long?, private val now: () -> Long = System::currentTimeMillis, private val elapsed: () -> Long) {
 
     private val lock = Any()
     private var held: HeldSchedule? = null
@@ -171,17 +171,17 @@ class YpsoBasal(private val rebootCounter: () -> Long?, private val now: () -> L
     }
 
     private fun seen(reading: PumpClockReading) {
-        if (clock?.let { it.phoneMillis > reading.phoneMillis } != true) clock = reading
+        if (clock?.let { it.elapsedMillis > reading.elapsedMillis } != true) clock = reading
     }
 
     /**
-     * A status read at phone time [at]. A rate the confirmed schedule cannot explain at the pump's hour doubts the
-     * schedule and wants a read. A read that gives back the same schedule is not repeated for the same rate and
-     * percent in the same hour; another rate in that hour is new, and doubts again.
+     * A status read just now. A rate the confirmed schedule cannot explain at the pump's hour doubts the schedule and
+     * wants a read. A read that gives back the same schedule is not repeated for the same rate and percent in the same
+     * hour; another rate in that hour is new, and doubts again.
      */
-    fun statusRead(status: SystemStatus, at: Long) = synchronized(lock) {
+    fun statusRead(status: SystemStatus) = synchronized(lock) {
         val confirmed = current()?.takeIf { it.confirmed }?.schedule ?: return
-        val wall = pumpWallClock(at) ?: return
+        val wall = pumpWallClock() ?: return
         if (status.mode != PumpMode.RUNNING) return
         if ((status.reservoir as? Reservoir.Level)?.let { it.centiUnits > 0 } != true) return
         if (hoursAround(wall).any { explains(confirmed.rates[it], status.tempBasalPercent, status.basalCentiUnitsPerHour) }) return
@@ -208,12 +208,10 @@ class YpsoBasal(private val rebootCounter: () -> Long?, private val now: () -> L
         }
     }
 
-    /** The pump's wall clock at phone time [at], from the newest clock reading; null before any. */
-    fun pumpWallClock(at: Long): LocalDateTime? = synchronized(lock) {
-        clock?.let { it.pumpWallClock.plus(Duration.ofMillis(at - it.phoneMillis)) }
-    }
+    /** The pump's wall clock now, from the newest clock reading; null before any. */
+    fun pumpWallClock(): LocalDateTime? = synchronized(lock) { clock?.carriedTo(elapsed()) }
 
-    fun pumpHour(at: Long): Int? = pumpWallClock(at)?.hour
+    fun pumpHour(): Int? = pumpWallClock()?.hour
 
     /** The question for a percent temporary basal: the rate at [pumpHour] in centi-units per hour, or null unless confirmed. */
     fun confirmedRate(pumpHour: Int): Int? = synchronized(lock) { current()?.takeIf { it.confirmed }?.schedule?.rates?.getOrNull(pumpHour) }

@@ -375,7 +375,7 @@ class YpsoTempBasalPluginTest {
     /** A clock reading [ahead] of the phone's at the phone's time now, as a history or schedule read gives one. */
     private fun pumpClockRead(ahead: Long) {
         val phone = LocalDateTime.ofInstant(Instant.ofEpochMilli(rig.phone), ZoneId.systemDefault())
-        rig.plugin.driver.basal.scanned(emptyList(), PumpClockReading(phone.plusNanos(ahead * 1_000_000), rig.phone, 0))
+        rig.plugin.driver.basal.scanned(emptyList(), PumpClockReading(phone.plusNanos(ahead * 1_000_000), rig.phone, 0, rig.phone))
     }
 
     @Test

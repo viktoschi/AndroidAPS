@@ -22,7 +22,7 @@ class HistoryPlacingTest {
 
     @Test
     fun `a daily total stamped with the new day after the date was moved ahead neither breaks the chain nor anchors it`() {
-        val clock = PumpClockReading(dayTwo.plusHours(2), phone(dayOne.plusHours(2)), 0)
+        val clock = PumpClockReading(dayTwo.plusHours(2), phone(dayOne.plusHours(2)), 0, 0)
         val rows = listOf(
             row(2, dayTwo.plusHours(1), value1 = 100),
             row(HistoryPlacing.DAILY_TOTAL, dayTwo.toLocalDate().atStartOfDay()),
@@ -39,7 +39,7 @@ class HistoryPlacingTest {
 
     @Test
     fun `a clock change row that does not decode leaves it and every older row without a time`() {
-        val clock = PumpClockReading(dayOne.plusHours(2), phone(dayOne.plusHours(2)), 0)
+        val clock = PumpClockReading(dayOne.plusHours(2), phone(dayOne.plusHours(2)), 0, 0)
         val rows = listOf(
             row(2, dayOne.plusHours(1), value1 = 100),
             row(13, dayOne.plusMinutes(30), value1 = 25),
