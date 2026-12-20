@@ -467,7 +467,7 @@ class YpsoPumpPlugin(
      * that already works.
      */
     fun abandonPairing(pump: YpsoIdentity) = synchronized(this) {
-        if (removal?.isActive == true || preferences.get(YpsoStringNonKey.Address) != pump.address || storesKey()) return
+        if (removal?.isActive == true || preferences.get(YpsoStringNonKey.Address) != pump.address || storesKey()) return@synchronized
         driver.forgetPump()
         preferences.remove(YpsoStringNonKey.Address)
         preferences.remove(YpsoStringNonKey.Name)
