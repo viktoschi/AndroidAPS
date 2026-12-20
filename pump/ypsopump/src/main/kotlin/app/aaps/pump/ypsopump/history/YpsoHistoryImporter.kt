@@ -62,9 +62,9 @@ class YpsoHistoryImporter(
 
     /**
      * Null when [row] waits for a later import: it is a square or combination bolus running, and [bolusStatus], the
-     * pump's bolus status read now or null when not read, could not tell what it was programmed to.
+     * pump's bolus status read [now] or null when not read, could not tell what it was programmed to.
      */
-    suspend fun import(serial: String, row: LedgerRow, bolusStatus: suspend () -> BolusStatus?): RowImport? {
+    suspend fun import(serial: String, row: LedgerRow, now: Long, bolusStatus: suspend () -> BolusStatus?): RowImport? {
         val type = row.row.type
         val time = row.time ?: return RowImport(RowHandling.IGNORED, HistoryProblem.ROW_WITHOUT_TIME.takeIf { type in INSULIN })
         val earlier = row.importedType
@@ -103,9 +103,13 @@ class YpsoHistoryImporter(
                 if (event.kind == RunningBolusKind.STANDARD) record.bound(row.key, null) ?: ignored()
                 else {
                     val slow = (bolusStatus() ?: return null).slow
-                    // Ended since the scan: the finished row, read next, makes the record.
-                    if (slow.state == BolusState.IDLE || slow.sequence != row.row.sequence) ignored()
-                    else taken(record.running(slow, event.kind == RunningBolusKind.COMBINATION))
+                    when {
+                        slow.state != BolusState.IDLE && slow.sequence == row.row.sequence -> taken(record.running(slow, event.kind == RunningBolusKind.COMBINATION))
+                        // The row can be written before the bolus status shows its bolus.
+                        now - time < SHOWN_WITHIN_MILLIS                                   -> return null
+                        // Ended since the scan: the finished row, read next, makes the record.
+                        else                                                               -> ignored()
+                    }
                 }
             else                                 -> RowImport(RowHandling.IGNORED, HistoryProblem.ROW_NOT_TAKEN.takeIf { type in BOLUS_TYPES })
         }
@@ -232,6 +236,9 @@ class YpsoHistoryImporter(
         private const val MINUTE_MILLIS = 60_000L
 
         private const val NO_CHANGE = 100
+
+        /** Chosen: how long after its row's time a slow bolus may not yet show in the bolus status. */
+        private const val SHOWN_WITHIN_MILLIS = 60_000L
 
         /** The shortest duration AAPS keeps a temporary basal with. */
         private const val SHORTEST_MILLIS = 1L

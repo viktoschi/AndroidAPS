@@ -214,7 +214,7 @@ class YpsoHistorySync(
             if (!tried.addAll(page.map { it.key })) return imported to false
             for (row in page) {
                 if (now() - began > IMPORT_MILLIS) return imported to false
-                val result = importer.import(serial, row, pump::bolusStatus) ?: continue
+                val result = importer.import(serial, row, now(), pump::bolusStatus) ?: continue
                 result.problem?.let(board::event)
                 val marked = pump.whileCurrent { ledger.markHandled(row.key, row.revision, result.handling, result.bound?.temporaryId) } ?: return null
                 result.bound?.takeIf { marked }?.let { boluses[it.temporaryId] = BolusEnd.Bound(it.givenCentiUnits) }

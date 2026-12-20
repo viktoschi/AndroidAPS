@@ -4,6 +4,7 @@ import app.aaps.core.data.model.TE
 import app.aaps.core.interfaces.pump.PumpSync
 import app.aaps.core.interfaces.pump.emulator.EmulatorSpeed
 import app.aaps.pump.ypsopump.Rig
+import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.BOLUS_STATUS
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.EVENT_COUNT
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.EVENT_INDEX
@@ -264,6 +265,7 @@ class YpsoHistoryImportTest {
     }
 
     @Test
+    @Test
     fun `a combination bolus whose slow block reads state 2 is in AAPS as running from that read`() = runTest {
         val phone = anchored()
         assertThat(phone.rig.pump.combinationBolusOnPump(1.0, 0.3, 30)).isTrue()
@@ -278,6 +280,41 @@ class YpsoHistoryImportTest {
         assertThat(extended.amount).isWithin(1e-9).of(0.7)
         assertThat(extended.duration).isEqualTo(30 * 60_000L)
     }
+
+    @Test
+    fun `a running square row whose slow block reads idle at its first read is recorded at the next read`() = runTest {
+        val phone = anchored()
+        val squareAt = phone.now()
+        assertThat(phone.rig.pump.squareBolusOnPump(2.0, 90)).isTrue()
+        phone.radio!!.rewrite = idleBolusStatus
+
+        assertThat(phone.read()).isEqualTo(HistoryOutcome.Read(0, false))
+        assertThat(phone.aaps.extended).isEmpty()
+
+        phone.radio!!.rewrite = { _, _, _ -> null }
+        assertThat(phone.read()).isEqualTo(HistoryOutcome.Read(1, true))
+        val square = phone.aaps.extended.values.single()
+        assertThat(square.amount).isEqualTo(2.0)
+        assertThat(square.duration).isEqualTo(90 * 60_000L)
+        assertNear("square", square.timestamp, squareAt)
+    }
+
+    @Test
+    fun `a running square row whose slow block still reads idle a minute after its time is ignored, and the read completes`() = runTest {
+        val phone = anchored()
+        assertThat(phone.rig.pump.squareBolusOnPump(2.0, 90)).isTrue()
+        phone.radio!!.rewrite = idleBolusStatus
+        assertThat(phone.read()).isEqualTo(HistoryOutcome.Read(0, false))
+
+        delay(60_000L)
+        assertThat(phone.read()).isEqualTo(HistoryOutcome.Read(1, true))
+        assertThat(phone.aaps.extended).isEmpty()
+        assertThat(phone.alerts.posted).isEmpty()
+    }
+
+    /** Both blocks idle, as the pump's bolus status reads while no bolus runs. */
+    private val idleBolusStatus: (YpsoCharacteristic, Int, ByteArray) -> ByteArray? =
+        { characteristic, _, body -> if (characteristic == BOLUS_STATUS) YpsoChecksum.append(ByteArray(body.size - YpsoChecksum.SIZE)) else null }
 
     @Test
     fun `a cartridge change and its priming are therapy events at their time`() = runTest {
