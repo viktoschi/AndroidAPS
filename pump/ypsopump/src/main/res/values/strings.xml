@@ -45,6 +45,15 @@
     <string name="ypsopump_read_basal_program">Read basal program</string>
     <string name="ypsopump_read_rings">Read pump alarms</string>
     <string name="ypsopump_reading_rings">READ YPSOPUMP HISTORY RINGS</string>
+    <string name="ypsopump_sync_clock">Set pump clock</string>
+    <string name="ypsopump_setting_clock">SET YPSOPUMP CLOCK</string>
+    <string name="ypsopump_clock_check_status">CHECK YPSOPUMP CLOCK</string>
+    <string name="ypsopump_clock_already_right">The pump clock is already right.</string>
+    <string name="ypsopump_clock_synced">Pump clock set to %1$s.</string>
+    <string name="ypsopump_clock_delivery_running">Pump clock not set: a bolus or temporary basal is running.</string>
+    <string name="ypsopump_clock_not_read">Pump clock not read: %1$s</string>
+    <string name="ypsopump_clock_failed">Pump clock not set: %1$s</string>
+    <string name="ypsopump_clock_unknown">Pump clock write unclear: %1$s</string>
     <string name="ypsopump_bond_again">Bond again</string>
     <string name="ypsopump_bond">Bluetooth bond</string>
     <string name="ypsopump_firmware_version">V%1$02d.%2$02d.%3$02d</string>
