@@ -28,11 +28,19 @@ enum class BolusState(val wire: Int) {
     IDLE(0),
     DELIVERING(1),
 
-    // Meaning unknown; the block still carries its bolus. Seen on either block in the one read after its bolus was
-    // cancelled on the pump's screen, and on the slow block while a standard bolus ran beside a combination bolus's
-    // extended part.
-    UNNAMED_NOT_IDLE(2),
-    DELIVERING_COMBINATION(3)
+    // Seen on either block in the one read after its bolus was cancelled on the pump's screen, and on the slow block
+    // while a standard bolus ran beside a combination bolus's extended part: the pump still carries the bolus, but it
+    // does not deliver it.
+    SUSPENDED(2),
+
+    // The immediate part of a combination bolus has finished; its extended part continues on the slow block.
+    IMMEDIATE_PART_FINISHED(3),
+
+    /** The block still carries its bolus, or its last state before it clears; nothing is delivered any more. */
+    FINISHED(4);
+
+    /** A block in this state still carries a bolus that has not finished. */
+    val active: Boolean get() = this != IDLE && this != FINISHED
 }
 
 data class FastBolus(val state: BolusState, val sequence: Long, val injectedCentiUnits: Long, val totalCentiUnits: Long)
@@ -97,7 +105,7 @@ object YpsoStatus {
 
     /** Takes the opened body: 42 bytes and the checksum. */
     fun decodeBolusStatus(body: ByteArray): YpsoDecoding<BolusStatus> = YpsoChecksum.strip(body, BOLUS_STATUS_SIZE).then { b ->
-        val fast = BolusState.entries.firstOrNull { it.wire == b.u8(0) && it != BolusState.DELIVERING_COMBINATION }
+        val fast = BolusState.entries.firstOrNull { it.wire == b.u8(0) && it != BolusState.IMMEDIATE_PART_FINISHED }
         val slow = BolusState.entries.firstOrNull { it.wire == b.u8(13) }
         val amounts = listOf(5 to 9, 18 to 22, 26 to 30).map { (injected, total) -> b.u32le(injected) to b.u32le(total) }
         when {

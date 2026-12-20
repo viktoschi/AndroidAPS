@@ -28,13 +28,19 @@ class YpsoDecodersTest {
     }
 
     @Test
-    fun `bolus status rejects unseen block states`() {
+    fun `bolus status reads finished and suspended blocks and rejects states it does not know`() {
         val idle = "00" + "00".repeat(12) + "00" + "00".repeat(28)
         assertThat(YpsoStatus.decodeBolusStatus(withChecksum(idle)).ok().fast.state).isEqualTo(BolusState.IDLE)
         assertThat(YpsoStatus.decodeBolusStatus(withChecksum("03" + idle.drop(2)))).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
-        assertThat(YpsoStatus.decodeBolusStatus(withChecksum("04" + idle.drop(2)))).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
-        assertThat(YpsoStatus.decodeBolusStatus(withChecksum(idle.take(26) + "04" + idle.drop(28)))).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
+        assertThat(YpsoStatus.decodeBolusStatus(withChecksum("04" + idle.drop(2))).ok().fast.state).isEqualTo(BolusState.FINISHED)
+        assertThat(YpsoStatus.decodeBolusStatus(withChecksum("05" + idle.drop(2)))).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
+        val slowSuspended = idle.take(26) + "02" + idle.drop(28)
+        val slowFinished = idle.take(26) + "04" + idle.drop(28)
+        assertThat(YpsoStatus.decodeBolusStatus(withChecksum(slowSuspended)).ok().slow.state).isEqualTo(BolusState.SUSPENDED)
+        assertThat(YpsoStatus.decodeBolusStatus(withChecksum(slowFinished)).ok().slow.state).isEqualTo(BolusState.FINISHED)
+        assertThat(YpsoStatus.decodeBolusStatus(withChecksum(idle.take(26) + "05" + idle.drop(28)))).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
         assertThat(YpsoStatus.decodeBolusStatus(withChecksum(idle).copyOf(43))).isInstanceOf(YpsoDecoding.Malformed::class.java)
+        assertThat(BolusState.entries.filter { it.active }).containsExactly(BolusState.DELIVERING, BolusState.SUSPENDED, BolusState.IMMEDIATE_PART_FINISHED)
     }
 
     @Test

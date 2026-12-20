@@ -371,7 +371,7 @@ class YpsoPumpBolusTest {
         assertThat(YpsoHistory.classify(phone.newestRow()).ok()).isEqualTo(HistoryEvent.BolusRunning(RunningBolusKind.COMBINATION))
         delay(2_000)
         val slow = phone.bolusStatus().slow
-        assertThat(slow.state).isEqualTo(BolusState.DELIVERING_COMBINATION)
+        assertThat(slow.state).isEqualTo(BolusState.IMMEDIATE_PART_FINISHED)
         assertThat(slow.immediateInjectedCentiUnits).isEqualTo(50)
         assertThat(slow.immediateTotalCentiUnits).isEqualTo(50)
         assertThat(slow.totalCentiUnits).isEqualTo(100)
@@ -700,7 +700,7 @@ class YpsoPumpBolusTest {
         assertThat(immediate.slow.injectedCentiUnits).isEqualTo(immediate.slow.immediateInjectedCentiUnits)
         delay(8_000)
         val extended = phone.bolusStatus().slow
-        assertThat(extended.state).isEqualTo(BolusState.DELIVERING_COMBINATION)
+        assertThat(extended.state).isEqualTo(BolusState.IMMEDIATE_PART_FINISHED)
         assertThat(extended.injectedCentiUnits).isEqualTo(300)
         assertThat(extended.immediateInjectedCentiUnits).isEqualTo(300)
         delay(3 * 60_000L - 11_000)
@@ -732,6 +732,6 @@ class YpsoPumpBolusTest {
         assertThat(standard.raw()).containsExactly(2, 10, 0, 0).inOrder()
         assertThat(running.sequence).isEqualTo(combination.sequence)
         assertThat(running.type).isEqualTo(17)
-        assertThat(phone.bolusStatus().slow.state).isEqualTo(BolusState.DELIVERING_COMBINATION)
+        assertThat(phone.bolusStatus().slow.state).isEqualTo(BolusState.IMMEDIATE_PART_FINISHED)
     }
 }

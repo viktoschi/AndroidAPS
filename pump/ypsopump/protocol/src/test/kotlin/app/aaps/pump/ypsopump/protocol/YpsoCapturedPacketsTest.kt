@@ -91,7 +91,7 @@ class YpsoCapturedPacketsTest {
         assertThat(YpsoStatus.decodeBolusStatus(body).ok()).isEqualTo(
             BolusStatus(
                 FastBolus(BolusState.IDLE, 0, 0, 0),
-                SlowBolus(BolusState.DELIVERING_COMBINATION, 47495, 50, 100, 50, 50, 1, 15)
+                SlowBolus(BolusState.IMMEDIATE_PART_FINISHED, 47495, 50, 100, 50, 50, 1, 15)
             )
         )
     }
@@ -106,18 +106,18 @@ class YpsoCapturedPacketsTest {
         assertThat(YpsoStatus.decodeBolusStatus(hex(beside)).ok()).isEqualTo(
             BolusStatus(
                 FastBolus(BolusState.DELIVERING, 66363, 0, 10),
-                SlowBolus(BolusState.UNNAMED_NOT_IDLE, 66362, 37, 100, 30, 30, 3, 30)
+                SlowBolus(BolusState.SUSPENDED, 66362, 37, 100, 30, 30, 3, 30)
             )
         )
         assertThat(YpsoStatus.decodeBolusStatus(hex(slowCancelled)).ok()).isEqualTo(
             BolusStatus(
                 FastBolus(BolusState.IDLE, 0, 0, 0),
-                SlowBolus(BolusState.UNNAMED_NOT_IDLE, 66362, 44, 100, 30, 30, 6, 30)
+                SlowBolus(BolusState.SUSPENDED, 66362, 44, 100, 30, 30, 6, 30)
             )
         )
         assertThat(YpsoStatus.decodeBolusStatus(hex(fastCancelled)).ok()).isEqualTo(
             BolusStatus(
-                FastBolus(BolusState.UNNAMED_NOT_IDLE, 66364, 161, 300),
+                FastBolus(BolusState.SUSPENDED, 66364, 161, 300),
                 SlowBolus(BolusState.IDLE, 0, 0, 0, 0, 0, 0, 0)
             )
         )

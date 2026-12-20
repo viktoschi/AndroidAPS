@@ -90,7 +90,7 @@ object BolusSteps {
             val cancelAfter = args.numberOrNull(cancelAfterMillis)
             val plaintext = encoded(YpsoCommands.standardBolus(amount))
             val before = before(BolusBlock.FAST, args.numberOrNull(waitForFastSeconds))
-            if (before.slow.state != BolusState.IDLE) observe("the slow block reads ${before.slow.state}; the standard bolus is sent anyway")
+            if (before.slow.state.active) observe("the slow block reads ${before.slow.state}; the standard bolus is sent anyway")
             val delivery = Delivery(BolusBlock.FAST, settleMillis = (amount / 100 + SETTLE_EXTRA_SECONDS) * 1000L)
             deliver(delivery, plaintext, "standard bolus of ${units(amount.toLong())} U")
             val zero = delivery.answeredAt
@@ -146,7 +146,7 @@ object BolusSteps {
             val hold = args.number(holdSeconds)
             val plaintext = encoded(YpsoCommands.extendedBolus(amount, over))
             val before = before(BolusBlock.SLOW)
-            if (before.fast.state != BolusState.IDLE) observe("the fast block reads ${before.fast.state}; the square bolus is sent anyway")
+            if (before.fast.state.active) observe("the fast block reads ${before.fast.state}; the square bolus is sent anyway")
             val delivery = Delivery(BolusBlock.SLOW, settleMillis = Long.MAX_VALUE)
             deliver(delivery, plaintext, "square bolus of ${units(amount.toLong())} U over $over min")
             watch(delivery, delivery.answeredAt + hold * 1000, rows = true, stopWhenEnded = false, cancelAt = null)
@@ -181,7 +181,7 @@ object BolusSteps {
         status("system status before the bolus")
         val before = bolusStatus("bolus status before the bolus") ?: throw ProbeRefusal("the bolus status did not read or decode, so no bolus was sent")
         val state = before.state(block)
-        if (waitForFastSeconds == null && state != BolusState.IDLE) throw ProbeRefusal("the ${name(block)} block reads $state, so no bolus was sent")
+        if (waitForFastSeconds == null && state.active) throw ProbeRefusal("the ${name(block)} block reads $state, so no bolus was sent")
         newestEvents(2)
         if (waitForFastSeconds == null) return before
         say("NOW: start a standard bolus on the pump's menu; waiting up to $waitForFastSeconds s for the fast block to read delivering")
@@ -193,7 +193,7 @@ object BolusSteps {
             say("+${phone.elapsedMillis() - start} ms waiting: bolus status ${read.text}")
             val status = read.status
             if (status == null) delay(FAILED_READ_PAUSE_MILLIS)
-            else if (status.fast.state != BolusState.IDLE) return status
+            else if (status.fast.state.active) return status
         }
         throw ProbeRefusal("the fast block did not read delivering within $waitForFastSeconds s, so no bolus was sent")
     }
@@ -237,7 +237,7 @@ object BolusSteps {
             val status = bolusStatus("bolus status for the restore") ?: return null
             val state = status.state(delivery.block)
             restore.probable = "$state (the bolus status reads so)"
-            if (state == BolusState.IDLE) break
+            if (!state.active) break
             delivery.seenDelivering = true
             val cancelSentAt = delivery.cancelSentAt
             if (cancelSentAt == null || phone.elapsedMillis() - cancelSentAt >= CANCEL_SHOWS_MILLIS || !session.linkReady) return false
@@ -275,14 +275,12 @@ object BolusSteps {
                 val read = bolusStatusQuietly()
                 val now = phone.elapsedMillis()
                 say("${stamp(delivery)}: bolus status ${read.text}")
-                when (read.status?.state(delivery.block)) {
-                    null              -> delay(FAILED_READ_PAUSE_MILLIS)
-                    BolusState.IDLE   -> if (delivery.seenDelivering) idleSince = idleSince ?: now
-                    else              -> {
-                        delivery.seenDelivering = true
-                        idleSince = null
-                    }
-                }
+                val state = read.status?.state(delivery.block)
+                if (state == null) delay(FAILED_READ_PAUSE_MILLIS)
+                else if (state.active) {
+                    delivery.seenDelivering = true
+                    idleSince = null
+                } else if (delivery.seenDelivering) idleSince = idleSince ?: now
                 val since = idleSince
                 if (stopWhenEnded && cancelDue == null && since != null && now - since >= IDLE_MILLIS) return
             }

@@ -9,7 +9,6 @@ import app.aaps.core.interfaces.pump.PumpInsulin
 import app.aaps.core.interfaces.pump.PumpRate
 import app.aaps.core.interfaces.pump.PumpSuspendSync
 import app.aaps.core.interfaces.pump.PumpSync
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.BolusStatus
 import app.aaps.pump.ypsopump.protocol.HistoryAlarm
 import app.aaps.pump.ypsopump.protocol.HistoryEvent
@@ -113,7 +112,7 @@ class YpsoHistoryImporter(
                 else {
                     val slow = (bolusStatus() ?: return null).slow
                     when {
-                        slow.state != BolusState.IDLE && slow.sequence == row.row.sequence -> taken(record.running(slow, event.kind == RunningBolusKind.COMBINATION))
+                        slow.state.active && slow.sequence == row.row.sequence -> taken(record.running(slow, event.kind == RunningBolusKind.COMBINATION))
                         // The row can be written before the bolus status shows its bolus.
                         now - time < SHOWN_WITHIN_MILLIS                                   -> return null
                         // Ended since the scan: the finished row, read next, makes the record.

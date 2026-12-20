@@ -8,7 +8,6 @@ import app.aaps.pump.ypsopump.history.YpsoHistoryLedger
 import app.aaps.pump.ypsopump.link.EncryptedWrite
 import app.aaps.pump.ypsopump.link.StatusRead
 import app.aaps.pump.ypsopump.protocol.BolusBlock
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.PumpMode
 import app.aaps.pump.ypsopump.protocol.Reservoir
 import app.aaps.pump.ypsopump.protocol.SlowBolus
@@ -166,7 +165,7 @@ class YpsoExtendedBoluses(
             driver.restartSeen              -> ExtendedRefusal.RestartNotAcknowledged
             status.mode != PumpMode.RUNNING -> ExtendedRefusal.PumpStopped
             level == null || level <= 0     -> ExtendedRefusal.NoInsulin
-            slow.state != BolusState.IDLE   -> ExtendedRefusal.SlowBolusRunning
+            slow.state.active               -> ExtendedRefusal.SlowBolusRunning
             level < centiUnits              -> ExtendedRefusal.AboveLevel(level)
             countsOne()                     -> ExtendedRefusal.AapsCountsOne
             else                            -> null
@@ -184,7 +183,7 @@ class YpsoExtendedBoluses(
             readHistory(pump)
         } else null
         if (!driver.isCurrent(start)) return ExtendedCancelOutcome.Abandoned
-        if (slow.state == BolusState.IDLE) {
+        if (!slow.state.active) {
             if (restartRead == null) readHistory(pump)
             return ExtendedCancelOutcome.NothingRunning(holdsRunning(pump)).also { aapsLogger.info(LTag.PUMP, "YpsoPump extended bolus cancel: $it") }
         }

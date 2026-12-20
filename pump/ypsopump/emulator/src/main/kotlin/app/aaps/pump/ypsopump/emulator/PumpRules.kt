@@ -288,7 +288,7 @@ internal class PumpRules(private val d: PumpData) {
         val idle = Bodies.Block(0, 0, 0, 0)
         val slow = d.slow
         val combination = slow?.kind == BolusKind.COMBINATION
-        val slowState = if (combination && at >= slow.immediateEndsAt) DELIVERING_COMBINATION else DELIVERING
+        val slowState = if (combination && at >= slow.immediateEndsAt) IMMEDIATE_PART_FINISHED else DELIVERING
         return Bodies.bolusStatus(
             fast = fastInStatus(at) ?: idle,
             slow = slow?.let { Bodies.Block(slowState, it.sequence, it.given(at).toLong(), it.total.toLong()) } ?: idle,
@@ -335,7 +335,7 @@ internal class PumpRules(private val d: PumpData) {
         const val DAILY_TOTAL = 23
 
         private const val DELIVERING = 1
-        private const val DELIVERING_COMBINATION = 3
+        private const val IMMEDIATE_PART_FINISHED = 3
 
         // The manual's 0.555 U per second.
         const val REAL_MS_PER_UNIT = 1_802L

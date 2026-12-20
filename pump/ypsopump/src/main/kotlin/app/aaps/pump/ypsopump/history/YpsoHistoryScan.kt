@@ -3,7 +3,6 @@ package app.aaps.pump.ypsopump.history
 import app.aaps.pump.ypsopump.link.EncryptedRead
 import app.aaps.pump.ypsopump.link.EncryptedWrite
 import app.aaps.pump.ypsopump.link.YpsoLink
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.HistoryRow
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic
 import app.aaps.pump.ypsopump.protocol.YpsoClock
@@ -188,7 +187,7 @@ class YpsoHistoryScanner(
         private suspend fun oldestBolusDelivering(): Long? =
             when (val status = YpsoStatus.decodeBolusStatus(body(YpsoCharacteristic.BOLUS_STATUS))) {
                 is YpsoDecoding.Ok      -> with(status.value) {
-                    listOfNotNull(fast.sequence.takeIf { fast.state != BolusState.IDLE }, slow.sequence.takeIf { slow.state != BolusState.IDLE }).minOrNull()
+                    listOfNotNull(fast.sequence.takeIf { fast.state.active }, slow.sequence.takeIf { slow.state.active }).minOrNull()
                 }
 
                 is YpsoDecoding.Failure -> stop(HistoryScan.NotRead("bolus status: ${status.reason}"))

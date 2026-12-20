@@ -23,7 +23,6 @@ import app.aaps.pump.ypsopump.link.KeyCheck
 import app.aaps.pump.ypsopump.link.LinkOpen
 import app.aaps.pump.ypsopump.link.StatusRead
 import app.aaps.pump.ypsopump.link.YpsoLink
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.BolusStatus
 import app.aaps.pump.ypsopump.protocol.FirmwareVersion
 import app.aaps.pump.ypsopump.protocol.PumpMode
@@ -357,7 +356,7 @@ class YpsoPumpDriver(
         if (!isCurrent(start)) return ClockSyncOutcome.Abandoned
         when {
             session.restartSeen                                       -> return ClockSyncOutcome.Refused(ClockSyncRefusal.RestartNotAcknowledged)
-            bolus.fast.state != BolusState.IDLE || bolus.slow.state != BolusState.IDLE -> return ClockSyncOutcome.Refused(ClockSyncRefusal.DeliveryRunning)
+            bolus.fast.state.active || bolus.slow.state.active -> return ClockSyncOutcome.Refused(ClockSyncRefusal.DeliveryRunning)
             status.tempBasalMinutesRemaining > 0 || status.tempBasalPercent != 100L -> return ClockSyncOutcome.Refused(ClockSyncRefusal.DeliveryRunning)
         }
         val phoneWall = LocalDateTime.ofInstant(Instant.ofEpochMilli(wallClock()), ZoneId.systemDefault()).withNano(0)

@@ -13,7 +13,6 @@ import app.aaps.pump.ypsopump.history.YpsoHistoryLedger
 import app.aaps.pump.ypsopump.link.EncryptedWrite
 import app.aaps.pump.ypsopump.link.StatusRead
 import app.aaps.pump.ypsopump.protocol.BolusBlock
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.FastBolus
 import app.aaps.pump.ypsopump.protocol.PumpMode
 import app.aaps.pump.ypsopump.protocol.Reservoir
@@ -168,7 +167,7 @@ class YpsoBoluses(
             driver.restartSeen               -> BolusRefusal.RestartNotAcknowledged
             status.mode != PumpMode.RUNNING  -> BolusRefusal.PumpStopped
             level == null || level <= 0      -> BolusRefusal.NoInsulin
-            fast.state != BolusState.IDLE    -> BolusRefusal.BolusRunning
+            fast.state.active                -> BolusRefusal.BolusRunning
             level < centiUnits               -> BolusRefusal.AboveLevel(level)
             else                             -> null
         }
@@ -245,7 +244,7 @@ class YpsoBoluses(
             val readAt = elapsed()
             val fast = driver.readBolusStatus()?.fast
             if (fast == null || !driver.isCurrent(start)) return Followed.Lost("bolus status not read")
-            val delivering = fast.state != BolusState.IDLE
+            val delivering = fast.state.active
             val ours = delivering && (seen?.let { fast.sequence == it } ?: (fast.sequence > baseline.sequence && fast.totalCentiUnits == centiUnits.toLong()))
             if (!ours && seen == null && !delivering && readAt < shows) {
                 wait = shows - elapsed()

@@ -2,7 +2,6 @@ package app.aaps.pump.ypsopump.history
 
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.BolusStatus
 import app.aaps.pump.ypsopump.protocol.HistoryRow
 import kotlinx.coroutines.CancellationException
@@ -166,8 +165,8 @@ class YpsoHistorySync(
         val attempts = from != ScanFrom.Newest && ledger.bolusAttempts.all(serial).isNotEmpty()
         val startRecord = from != ScanFrom.Newest && holdsStartRecord(serial)
         val status = if (attempts && knownFastIdle == null || startRecord) pump.bolusStatus() else null
-        val fastIdle = attempts && (knownFastIdle ?: (status?.fast?.state == BolusState.IDLE))
-        val slowIdle = status?.slow?.state == BolusState.IDLE
+        val fastIdle = attempts && (knownFastIdle ?: (status?.fast?.state?.active == false))
+        val slowIdle = status?.slow?.state?.active == false
         var scan = pump.scan(from)
         var scans = 1
         while (scan is HistoryScan.Unsettled && scans < MAX_SCANS) {
