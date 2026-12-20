@@ -516,6 +516,11 @@ class YpsoPumpPlugin(
         pluginScope.launch(start = CoroutineStart.UNDISPATCHED) { commandQueue.customCommand(command) }
     }
 
+    fun readScheduleNow() {
+        driver.basal.want()
+        queueScheduleRead()
+    }
+
     private suspend fun readSchedule(): ScheduleRead {
         val outcome = if (identity == null) ScheduleRead.NotRead("no pump") else driver.readSchedule()
         if (outcome is ScheduleRead.Read) history.checkClock(outcome.schedule.clock)

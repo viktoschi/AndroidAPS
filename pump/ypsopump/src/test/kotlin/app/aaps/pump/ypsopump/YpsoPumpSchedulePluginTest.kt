@@ -353,6 +353,49 @@ class YpsoPumpSchedulePluginTest {
         assertThat(queuedNames()).containsExactly("YpsoReadHistory")
     }
 
+    /** A profile that differs from the pump's program in one hour away from the pump's own, so no status read can show it. */
+    private fun mismatchAwayFromNow(): Pair<Int, List<Int>> {
+        val hour = (pumpHour() + 12) % 24
+        return hour to A.mapIndexed { h, rate -> if (h == hour) rate + 10 else rate }
+    }
+
+    @Test
+    fun `reading the basal program from the pump screen queues a read the interval would not make yet`() {
+        paired()
+        val (_, other) = mismatchAwayFromNow()
+        assertThat(ask(other).success).isFalse()
+        val values = radio.readsOf(SETTING_VALUE)
+        assertThat(ask(other).success).isFalse()
+        assertThat(status()).containsExactly("YpsoReadHistory")
+        assertThat(radio.readsOf(SETTING_VALUE)).isEqualTo(values)
+
+        plugin.readScheduleNow()
+
+        assertThat(queuedNames()).containsExactly("YpsoReadSchedule")
+        val command = synchronized(queued) { queued.removeAt(0) } as YpsoReadSchedule
+        assertThat(plugin.executeCustomCommand(command)!!.success).isTrue()
+        assertThat(command.outcome).isInstanceOf(ScheduleRead.Read::class.java)
+        assertThat(radio.readsOf(SETTING_VALUE)).isGreaterThan(values)
+    }
+
+    @Test
+    fun `rates corrected on the pump and read from the pump screen take the mismatch back`() {
+        paired()
+        val (hour, other) = mismatchAwayFromNow()
+        assertThat(ask(other).success).isFalse()
+        verifyMismatch(1)
+        assertThat(pump.setHourlyRateOnPump(BasalProgram.A, hour, other[hour] / 100.0)).isTrue()
+        assertThat(status()).containsExactly("YpsoReadHistory")
+        assertThat(plugin.isThisProfileSet(profile(other))).isFalse()
+
+        plugin.readScheduleNow()
+        assertThat(runQueue()).containsExactly("YpsoReadSchedule")
+
+        verify(notificationManager, times(1)).dismiss(NotificationId.PUMP_SETTINGS_FAILED)
+        assertThat(plugin.isThisProfileSet(profile(other))).isTrue()
+        verifyMismatch(1)
+    }
+
     /** A schedule read after a program switch on the pump, with [during] run at its fifth setting; it ends abandoned and keeps nothing. */
     private fun scheduleReadAbandonedBy(before: () -> Unit = {}, during: suspend () -> Unit) {
         paired()

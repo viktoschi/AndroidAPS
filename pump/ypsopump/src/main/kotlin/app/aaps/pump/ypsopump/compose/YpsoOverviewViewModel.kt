@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -120,6 +121,9 @@ class YpsoOverviewViewModel(
         val primary = if (!active || removing) emptyList() else listOf(
             ScreenAction(rh.gs(CoreUiR.string.refresh), Icons.Filled.Refresh, visible = plugin.isConfigured()) {
                 if (plugin.isEnabled()) viewModelScope.launch { commandQueue.readStatus(rh.gs(CoreUiR.string.clicked_connect_to_pump)) }
+            },
+            ScreenAction(rh.gs(R.string.ypsopump_read_basal_program), Icons.Filled.Schedule, visible = paired && driver.hasKey) {
+                if (plugin.isEnabled()) plugin.readScheduleNow()
             }
         )
         val management = when {
