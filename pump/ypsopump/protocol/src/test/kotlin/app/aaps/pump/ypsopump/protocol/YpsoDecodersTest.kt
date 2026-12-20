@@ -93,9 +93,17 @@ class YpsoDecodersTest {
         assertThat(YpsoHistory.classify(row(106)).ok()).isEqualTo(HistoryEvent.Alarm(HistoryAlarm.AUTO_STOP))
         assertThat(YpsoHistory.classify(row(107, 5)).ok()).isEqualTo(HistoryEvent.Alarm(HistoryAlarm.LIPO_DISCHARGED, 5))
         assertThat(YpsoHistory.classify(row(108, 9)).ok()).isEqualTo(HistoryEvent.Alarm(HistoryAlarm.BATTERY_REJECTED, 9))
+        assertThat(YpsoHistory.classify(row(23, 0x1234, 0x5678)).ok()).isEqualTo(HistoryEvent.DailyTotalInsulin(0x56781234L))
+        assertThat(YpsoHistory.classify(row(24)).ok()).isEqualTo(HistoryEvent.BatteryRemoved)
+        assertThat(YpsoHistory.classify(row(25, 100, 2)).ok()).isEqualTo(HistoryEvent.CannulaPrimingFinished(100, 2))
+        assertThat(YpsoHistory.classify(row(150, 10)).ok()).isEqualTo(HistoryEvent.DeliveryStatusChanged(true))
+        assertThat(YpsoHistory.classify(row(150, 3)).ok()).isEqualTo(HistoryEvent.DeliveryStatusChanged(false))
         assertThat(YpsoHistory.classify(row(6, 3)).ok()).isEqualTo(HistoryEvent.ProgramChanged(BasalProgram.A))
         assertThat(YpsoHistory.classify(row(6, 10)).ok()).isEqualTo(HistoryEvent.ProgramChanged(BasalProgram.B))
-        listOf(row(6, 4), row(6, 3, 1), row(6, 10, 0, 1), row(23), row(29), row(32), row(8), row(150), row(14, 7), row(99), row(109)).forEach {
+        listOf(
+            row(6, 4), row(6, 3, 1), row(6, 10, 0, 1), row(29), row(32), row(8), row(14, 7), row(99), row(109),
+            row(150, 7), row(25, 3001)
+        ).forEach {
             assertThat(YpsoHistory.classify(it)).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
         }
         assertThat(YpsoHistory.classify(row(12, 30, 2, 26))).isInstanceOf(YpsoDecoding.Malformed::class.java)

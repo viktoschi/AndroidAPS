@@ -335,6 +335,52 @@ class YpsoHistoryImportTest {
         assertThat(event.pumpId).isNotNull()
     }
 
+    private fun HistoryPhone.rewriteStopRow(type: Int, value1: Int = 0, value2: Int = 0) {
+        radio!!.rewrite = { characteristic, _, body ->
+            if (characteristic == EVENT_VALUE) {
+                val row = (YpsoHistory.decodeRow(body) as? YpsoDecoding.Ok)?.value
+                if (row != null && row.type == 14 && row.value1 == 3) HistoryPhone.encode(row.copy(type = type, value1 = value1, value2 = value2))
+                else null
+            } else null
+        }
+    }
+
+    @Test
+    fun `a cannula priming row becomes the priming note`() = runTest {
+        val phone = anchored()
+        val at = phone.now()
+        assertThat(phone.rig.pump.suspendOnPump(true)).isTrue()
+        phone.rewriteStopRow(type = 25, value1 = 100, value2 = 2)
+        phone.read()
+
+        assertThat(phone.aaps.events.map { it.type to it.note }).containsExactly(TE.Type.NOTE to HistoryPhone.PRIMING)
+        phone.aaps.events.forEach { assertNear("event", it.timestamp, at) }
+    }
+
+    @Test
+    fun `a battery removal row becomes a therapy note`() = runTest {
+        val phone = anchored()
+        val at = phone.now()
+        assertThat(phone.rig.pump.suspendOnPump(true)).isTrue()
+        phone.rewriteStopRow(type = 24)
+        phone.read()
+
+        assertThat(phone.aaps.events.map { it.type to it.note }).containsExactly(TE.Type.NOTE to "Pump battery removed")
+        phone.aaps.events.forEach { assertNear("event", it.timestamp, at) }
+    }
+
+    @Test
+    fun `a delivery status change row becomes a pump started or stopped event`() = runTest {
+        val phone = anchored()
+        val at = phone.now()
+        assertThat(phone.rig.pump.suspendOnPump(true)).isTrue()
+        phone.rewriteStopRow(type = 150, value1 = 3)
+        phone.read()
+
+        assertThat(phone.aaps.events.map { it.type to it.note }).containsExactly(TE.Type.PUMP_STOPPED to null)
+        phone.aaps.events.forEach { assertNear("event", it.timestamp, at) }
+    }
+
     @Test
     fun `a cartridge change and its priming are therapy events at their time`() = runTest {
         val phone = anchored()

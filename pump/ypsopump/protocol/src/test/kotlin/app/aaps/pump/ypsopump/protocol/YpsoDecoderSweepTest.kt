@@ -140,8 +140,10 @@ class YpsoDecoderSweepTest {
             is HistoryEvent.TempBasalStarted     -> within("percent", event.percent, percent) + within("minutes", event.requestedMinutes, minutes)
             is HistoryEvent.TempBasalEnded       -> within("percent", event.percent, percent) + within("minutes", event.elapsedMinutes, minutes)
             is HistoryEvent.DateSet              -> if (event.date.year !in YpsoLimits.PUMP_YEARS) listOf("year ${event.date.year}") else emptyList()
+            is HistoryEvent.CannulaPrimingFinished -> within("primed", event.centiUnits, amount)
             is HistoryEvent.TimeSet, is HistoryEvent.BolusRunning, HistoryEvent.PumpStopped, HistoryEvent.PumpRunning,
-            HistoryEvent.PrimingFinished, HistoryEvent.RewindFinished, is HistoryEvent.Alarm, is HistoryEvent.ProgramChanged -> emptyList()
+            HistoryEvent.PrimingFinished, HistoryEvent.RewindFinished, is HistoryEvent.Alarm, is HistoryEvent.ProgramChanged,
+            is HistoryEvent.DailyTotalInsulin, HistoryEvent.BatteryRemoved, is HistoryEvent.DeliveryStatusChanged -> emptyList()
         }
     }
 }

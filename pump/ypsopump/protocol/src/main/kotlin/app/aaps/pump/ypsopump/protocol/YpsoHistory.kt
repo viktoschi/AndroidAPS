@@ -43,7 +43,11 @@ sealed interface HistoryEvent {
     data class DateSet(val date: LocalDate) : HistoryEvent
     data class TimeSet(val time: LocalTime) : HistoryEvent
     data object PrimingFinished : HistoryEvent
+    data class CannulaPrimingFinished(val centiUnits: Int, val motionStatus: Int) : HistoryEvent
     data object RewindFinished : HistoryEvent
+    data class DailyTotalInsulin(val centiUnits: Long) : HistoryEvent
+    data object BatteryRemoved : HistoryEvent
+    data class DeliveryStatusChanged(val active: Boolean) : HistoryEvent
     /** [value1] to [value3] are the parameters the alarm carries; alarms without parameters leave them 0. */
     data class Alarm(val alarm: HistoryAlarm, val value1: Int = 0, val value2: Int = 0, val value3: Int = 0) : HistoryEvent
     data class ProgramChanged(val program: BasalProgram) : HistoryEvent
@@ -105,7 +109,16 @@ object YpsoHistory {
                 ?.let { ok(HistoryEvent.ProgramChanged(it)) } ?: YpsoDecoding.NotUnderstood("type 6 with values $value1 $value2 $value3")
 
             4    -> ok(HistoryEvent.PrimingFinished)
+            25   -> bounded(amount = value1) { HistoryEvent.CannulaPrimingFinished(value1, value2) }
             16   -> ok(HistoryEvent.RewindFinished)
+            23   -> ok(HistoryEvent.DailyTotalInsulin((value2.toLong() shl 16) or value1.toLong()))
+            24   -> ok(HistoryEvent.BatteryRemoved)
+            150  -> when (value1.toLong()) {
+                PumpMode.RUNNING.wire.toLong() -> ok(HistoryEvent.DeliveryStatusChanged(true))
+                PumpMode.STOPPED.wire.toLong() -> ok(HistoryEvent.DeliveryStatusChanged(false))
+                else                           -> YpsoDecoding.NotUnderstood("type 150 with value $value1")
+            }
+
             100  -> ok(HistoryEvent.Alarm(HistoryAlarm.BATTERY_REMOVED))
             101  -> ok(HistoryEvent.Alarm(HistoryAlarm.BATTERY_EMPTY, value1))
             102  -> ok(HistoryEvent.Alarm(HistoryAlarm.REUSABLE_ERROR, value1, value2, value3))

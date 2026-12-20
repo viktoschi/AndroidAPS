@@ -136,6 +136,10 @@ class YpsoHistoryImporter(
             HistoryEvent.PumpRunning             -> imported { PumpSuspendSync.ended(pumpSync, time, record.id, PumpType.YPSOPUMP, serial) }
             HistoryEvent.RewindFinished          -> record.therapyEvent(TE.Type.INSULIN_CHANGE, null)
             HistoryEvent.PrimingFinished         -> record.therapyEvent(TE.Type.NOTE, primingNote)
+            is HistoryEvent.CannulaPrimingFinished  -> record.therapyEvent(TE.Type.NOTE, primingNote)
+            HistoryEvent.BatteryRemoved             -> record.therapyEvent(TE.Type.NOTE, "Pump battery removed")
+            is HistoryEvent.DeliveryStatusChanged   -> record.therapyEvent(if (event.active) TE.Type.PUMP_STARTED else TE.Type.PUMP_STOPPED, null)
+            is HistoryEvent.DailyTotalInsulin       -> ignored()
             is HistoryEvent.Alarm                -> record.therapyEvent(teType(event.alarm), alarmNote(event))
             is HistoryEvent.BolusRunning         ->
                 if (event.kind == RunningBolusKind.STANDARD) record.bound(row.key, null) ?: ignored()

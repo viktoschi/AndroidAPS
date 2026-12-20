@@ -486,8 +486,11 @@ little-endian. Event, alarm and system rows share this layout; the alarm and sys
 | `reported` | 107 | alarm: charge internal rechargeable battery | v1 a parameter |
 | `reported` | 108 | alarm: battery not suitable | v1 a parameter |
 | `seen` | 6 | basal program changed | v1 the new program, 3 for A, 10 for B; v2 and v3 0 |
-| `once` | 23 | daily total | v1 the day's total in centi-units, v2 and v3 0; stamped 23:59:59 of that day |
-| `unknown` | 29–31 | bolus aborted | values unknown; never observed (Q38) |
+| `once` | 23 | daily total | v1 the day's total in centi-units, v2 and v3 0; stamped 23:59:59 of that day (reported: v1 low and v2 high word) |
+| `reported` | 24 | battery removed | no values |
+| `reported` | 25 | cannula priming finished | v1 amount centi-units, v2 motion status |
+| `reported` | 150 | delivery status changed | v1 10 active, 3 inactive |
+| `unknown` | 29-31 | bolus aborted | values unknown; never observed (Q38) |
 | `unknown` | 32 | temporary basal aborted | values unknown; never observed (Q38) |
 
 | Mark | Subject | Statement |
@@ -512,7 +515,7 @@ little-endian. Event, alarm and system rows share this layout; the alarm and sys
 | `maintainer` | Type 23 | The pump's screen shows the same daily total, rounded to 0.1 U. |
 | `reported` | System history rows | Same 19-byte layout as event rows; which types and values the ring holds is unknown (Q37). |
 | `manual` | Alarm names | The alarm history holds nine alarms: No battery, Battery empty, Battery not suitable, Charge internal rechargeable battery, Occlusion, No insulin, Cartridge empty, Auto stop, Electronic error. None is named "no cartridge"; the nearest is No insulin, raised in Run when no priming follows a rewind within 5 minutes. Warnings are not stored (pp. 120, 151, 160–171). |
-| `reported` | Other types | 5, 7, 8, 20-34; 150: from the SDK's and research's code, which agree and may share one ancestor. |
+| `reported` | Other types | 5, 7, 8, 20-22, 26-34: from the SDK's and research's code, which agree and may share one ancestor. |
 | `reported` | SDK document | Differs again (8 temporary basal started, 14 date or time set, 102 occlusion), and is wrong for 8 and 14 here. |
 
 ## Pump clock
