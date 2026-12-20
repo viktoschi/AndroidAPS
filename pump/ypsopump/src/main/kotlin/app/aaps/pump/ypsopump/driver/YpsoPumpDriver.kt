@@ -385,7 +385,11 @@ class YpsoPumpDriver(
     private suspend fun readPumpClock(): LocalDateTime? {
         val date = readClockPart(YpsoCharacteristic.SYSTEM_DATE, YpsoClock::decodeDate) ?: return null
         val time = readClockPart(YpsoCharacteristic.SYSTEM_TIME, YpsoClock::decodeTime) ?: return null
-        return date.atTime(time)
+        // The date can roll over between the two reads: read it again while the time is in the day's first two seconds.
+        val currentDate = if (time.hour == 0 && time.minute == 0 && time.second < 2) {
+            readClockPart(YpsoCharacteristic.SYSTEM_DATE, YpsoClock::decodeDate) ?: return null
+        } else date
+        return currentDate.atTime(time)
     }
 
     private suspend fun <T> readClockPart(characteristic: YpsoCharacteristic, decode: (ByteArray) -> YpsoDecoding<T>): T? {

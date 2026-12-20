@@ -525,6 +525,7 @@ little-endian. Event, alarm and system rows share this layout; the alarm and sys
 | `seen` | Read | Date decrypts to 4 bytes (year u16 LE, month, day) and time to 3 (hour, minute, second), with no checksum. |
 | `seen` | Read | Bytes `ea 07 09 10` and `17 35 1c` read 2026-09-16 23:53:28, matching the phone. |
 | `legacy code` | Midnight | Date and time are two reads, so a pair taken around midnight can straddle two days. |
+| `reported` | Midnight | A reader re-reads the date when the time reads 00:00:00 or 00:00:01; the clock sync does so. |
 | `firmware not stated` | Local time | Set by hand: no DST change and no time zone; the user sets it to the minute. |
 | `maintainer` | Drift | The pump keeps its own clock, and it drifts: tens of seconds against the phone were seen. |
 | `seen` | Set | Every set that changed the clock wrote one change row (types 12 and 13). |
