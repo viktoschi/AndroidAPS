@@ -265,7 +265,6 @@ class YpsoHistoryImportTest {
     }
 
     @Test
-    @Test
     fun `a combination bolus whose slow block reads state 2 is in AAPS as running from that read`() = runTest {
         val phone = anchored()
         assertThat(phone.rig.pump.combinationBolusOnPump(1.0, 0.3, 30)).isTrue()

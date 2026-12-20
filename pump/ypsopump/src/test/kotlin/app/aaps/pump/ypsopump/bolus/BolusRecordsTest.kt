@@ -118,7 +118,7 @@ class BolusRecordsTest {
         }
         phone.read()
         val row = phone.ledger.unhandled(phone.serial).single()
-        YpsoHistoryImporter(phone.aaps, phone.aaps.persistence, phone.ledger, "").import(phone.serial, row) { null }
+        YpsoHistoryImporter(phone.aaps, phone.aaps.persistence, phone.ledger, "").import(phone.serial, row, phone.now()) { null }
         phone.restartProcess()
 
         phone.read()
