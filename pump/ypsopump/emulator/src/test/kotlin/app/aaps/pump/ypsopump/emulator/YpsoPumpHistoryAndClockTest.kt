@@ -291,7 +291,7 @@ class YpsoPumpHistoryAndClockTest {
     }
 
     @Test
-    fun `a day that ends adds a row the driver does not know`() = runTest {
+    fun `a day that ends adds a daily total row`() = runTest {
         val phone = Phone(this)
         phone.connect()
         phone.setPumpClock(LocalDateTime.of(2026, 12, 15, 23, 59, 0))
@@ -301,7 +301,7 @@ class YpsoPumpHistoryAndClockTest {
         assertThat(row.sequence).isEqualTo(sequence + 1)
         assertThat(row.type).isEqualTo(PumpRules.DAILY_TOTAL)
         assertThat(row.pumpWallClock).isEqualTo(LocalDateTime.of(2026, 12, 16, 0, 0))
-        assertThat(YpsoHistory.classify(row)).isInstanceOf(YpsoDecoding.NotUnderstood::class.java)
+        assertThat(YpsoHistory.classify(row).ok()).isEqualTo(HistoryEvent.DailyTotalInsulin(0))
     }
 
     @Test
