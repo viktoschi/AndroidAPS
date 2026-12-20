@@ -23,16 +23,13 @@ import app.aaps.pump.ypsopump.link.KeyCheck
 import app.aaps.pump.ypsopump.link.LinkOpen
 import app.aaps.pump.ypsopump.link.StatusRead
 import app.aaps.pump.ypsopump.link.YpsoLink
-import app.aaps.pump.ypsopump.protocol.BolusState
 import app.aaps.pump.ypsopump.protocol.BolusStatus
 import app.aaps.pump.ypsopump.protocol.FirmwareVersion
 import app.aaps.pump.ypsopump.protocol.PumpMode
 import app.aaps.pump.ypsopump.protocol.Reservoir
 import app.aaps.pump.ypsopump.protocol.SystemStatus
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic
-import app.aaps.pump.ypsopump.protocol.YpsoClock
 import app.aaps.pump.ypsopump.protocol.YpsoDecoding
-import app.aaps.pump.ypsopump.protocol.YpsoEncoding
 import app.aaps.pump.ypsopump.protocol.YpsoStatus
 import app.aaps.pump.ypsopump.protocol.ble.YpsoBleTransport
 import app.aaps.pump.ypsopump.session.YpsoSession
@@ -45,12 +42,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.coroutines.CoroutineContext
-import kotlin.math.abs
 
 /** What the user is told, as a notification. */
 interface YpsoAlerts {
@@ -342,60 +335,6 @@ class YpsoPumpDriver(
         return (read as? EncryptedRead.Body)?.let { (YpsoStatus.decodeBolusStatus(it.body) as? YpsoDecoding.Ok)?.value }
     }
 
-    /**
-     * Sets the pump's wall clock to the phone's wall clock, time first and then date, both without a checksum, when no
-     * bolus or temporary basal runs. Does nothing when the pump is already within [CLOCK_TOLERANCE_MILLIS]. The clock
-     * is read back before the outcome is [ClockSyncOutcome.Synced].
-     */
-    suspend fun syncClock(): ClockSyncOutcome {
-        val start = beginCommand() ?: return ClockSyncOutcome.Refused(ClockSyncRefusal.NoPump)
-        val status = when (val read = readStatus()) {
-            is StatusRead.Read -> read.status
-            else               -> return ClockSyncOutcome.NotRead("status: $read")
-        }
-        val bolus = readBolusStatus() ?: return ClockSyncOutcome.NotRead("bolus status")
-        if (!isCurrent(start)) return ClockSyncOutcome.Abandoned
-        when {
-            session.restartSeen                                       -> return ClockSyncOutcome.Refused(ClockSyncRefusal.RestartNotAcknowledged)
-            bolus.fast.state != BolusState.IDLE || bolus.slow.state != BolusState.IDLE -> return ClockSyncOutcome.Refused(ClockSyncRefusal.DeliveryRunning)
-            status.tempBasalMinutesRemaining > 0 || status.tempBasalPercent != 100L -> return ClockSyncOutcome.Refused(ClockSyncRefusal.DeliveryRunning)
-        }
-        val phoneWall = LocalDateTime.ofInstant(Instant.ofEpochMilli(wallClock()), ZoneId.systemDefault()).withNano(0)
-        val pumpWall = readPumpClock() ?: return ClockSyncOutcome.NotRead("pump clock")
-        if (abs(Duration.between(phoneWall, pumpWall).toMillis()) <= CLOCK_TOLERANCE_MILLIS) return ClockSyncOutcome.AlreadyRight
-        val timeBody = (YpsoClock.encodeTime(phoneWall.toLocalTime()) as? YpsoEncoding.Ok)?.value ?: return ClockSyncOutcome.Failed("time out of range")
-        when (val written = writeCommand(start, YpsoCharacteristic.SYSTEM_TIME, timeBody)) {
-            EncryptedWrite.Accepted       -> Unit
-            is EncryptedWrite.Unknown,
-            EncryptedWrite.KeyRejected    -> return ClockSyncOutcome.Unknown("time: $written")
-            else                          -> return ClockSyncOutcome.Failed("time: $written")
-        }
-        if (!isCurrent(start)) return ClockSyncOutcome.Unknown("time written, driver changed before date")
-        val dateBody = (YpsoClock.encodeDate(phoneWall.toLocalDate()) as? YpsoEncoding.Ok)?.value ?: return ClockSyncOutcome.Unknown("time written, date out of range")
-        when (val written = writeCommand(start, YpsoCharacteristic.SYSTEM_DATE, dateBody)) {
-            EncryptedWrite.Accepted       -> Unit
-            is EncryptedWrite.Unknown,
-            EncryptedWrite.KeyRejected    -> return ClockSyncOutcome.Unknown("date: $written")
-            else                          -> return ClockSyncOutcome.Unknown("time written, date: $written")
-        }
-        val readBack = readPumpClock() ?: return ClockSyncOutcome.Unknown("clock written but not read back")
-        if (abs(Duration.between(phoneWall, readBack).toMillis()) > VERIFY_TOLERANCE_MILLIS) return ClockSyncOutcome.Unknown("clock reads $readBack after writing $phoneWall")
-        return ClockSyncOutcome.Synced(phoneWall)
-    }
-
-    private suspend fun readPumpClock(): LocalDateTime? {
-        val date = readClockPart(YpsoCharacteristic.SYSTEM_DATE, YpsoClock::decodeDate) ?: return null
-        val time = readClockPart(YpsoCharacteristic.SYSTEM_TIME, YpsoClock::decodeTime) ?: return null
-        return date.atTime(time)
-    }
-
-    private suspend fun <T> readClockPart(characteristic: YpsoCharacteristic, decode: (ByteArray) -> YpsoDecoding<T>): T? {
-        val started = synchronized(lock) { connectScope }
-        val read = link.read(characteristic)
-        if (read == EncryptedRead.KeyRejected) synchronized(lock) { if (connectScope === started) keyRejected() }
-        return (read as? EncryptedRead.Body)?.let { (decode(it.body) as? YpsoDecoding.Ok)?.value }
-    }
-
     /** Reads up to [maxRows] newest rows of [ring] on the link the queue opened. */
     suspend fun readRing(ring: HistoryRing, maxRows: Int): RingRead {
         val started = synchronized(lock) {
@@ -465,15 +404,6 @@ class YpsoPumpDriver(
 
     /** A restart of the pump that nobody has acknowledged: no command write goes out until one is. */
     val restartSeen: Boolean get() = session.restartSeen
-
-    companion object {
-
-        /** A pump clock no further than this from the phone's wall clock needs no write. */
-        const val CLOCK_TOLERANCE_MILLIS = 60_000L
-
-        /** How far the clock may read from the written time after the two writes. */
-        const val VERIFY_TOLERANCE_MILLIS = 120_000L
-    }
 
     /** Forgets the pump: link, key, counters and readings. True when its storage was erased. */
     fun forgetPump(): Boolean = synchronized(lock) {
