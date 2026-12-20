@@ -54,6 +54,8 @@ import app.aaps.pump.ypsopump.bolus.YpsoBoluses
 import app.aaps.pump.ypsopump.bolus.YpsoExtendedBoluses
 import app.aaps.pump.ypsopump.compose.YpsoComposeContent
 import app.aaps.pump.ypsopump.di.YpsoBle
+import app.aaps.pump.ypsopump.driver.ClockSyncOutcome
+import app.aaps.pump.ypsopump.driver.ClockSyncRefusal
 import app.aaps.pump.ypsopump.driver.KeyOffer
 import app.aaps.pump.ypsopump.driver.YpsoAlerts
 import app.aaps.pump.ypsopump.driver.YpsoIdentity
@@ -147,6 +149,13 @@ data class RingReadResult(val alarmRows: Int = 0, val importedAlarms: Int = 0, v
 class YpsoReadRings(override val statusDescription: String) : CustomCommand {
 
     @Volatile var outcome: RingReadResult? = null
+        internal set
+}
+
+/** Queued from the pump screen: sets the pump clock to the phone's wall clock when no delivery runs. */
+class YpsoSyncClock(override val statusDescription: String) : CustomCommand {
+
+    @Volatile var outcome: ClockSyncOutcome? = null
         internal set
 }
 
@@ -549,6 +558,13 @@ class YpsoPumpPlugin(
         pluginScope.launch(start = CoroutineStart.UNDISPATCHED) { commandQueue.customCommand(command) }
     }
 
+    /** Queues setting the pump clock to the phone's wall clock, if the pump is configured and not already queued. */
+    fun syncClockNow() {
+        if (identity == null || !driver.hasKey || commandQueue.isCustomCommandInQueue(YpsoSyncClock::class)) return
+        val command = YpsoSyncClock(rh.gs(R.string.ypsopump_setting_clock))
+        pluginScope.launch(start = CoroutineStart.UNDISPATCHED) { commandQueue.customCommand(command) }
+    }
+
     private suspend fun readSchedule(): ScheduleRead {
         val outcome = if (identity == null) ScheduleRead.NotRead("no pump") else driver.readSchedule()
         if (outcome is ScheduleRead.Read) history.checkClock(outcome.schedule.clock)
@@ -589,7 +605,28 @@ class YpsoPumpPlugin(
             pumpEnactResultProvider().success(outcome.success).comment(outcome.toString())
         }
 
+        is YpsoSyncClock       -> {
+            val outcome = runBlocking { driver.syncClock() }
+            customCommand.outcome = outcome
+            if (outcome is ClockSyncOutcome.Synced || outcome is ClockSyncOutcome.Unknown) queueStatusRead(R.string.ypsopump_clock_check_status)
+            pumpEnactResultProvider().success(outcome.success).comment(clockOutcomeText(outcome))
+        }
+
         else                   -> null
+    }
+
+    private fun clockOutcomeText(outcome: ClockSyncOutcome): String = when (outcome) {
+        ClockSyncOutcome.AlreadyRight      -> rh.gs(R.string.ypsopump_clock_already_right)
+        is ClockSyncOutcome.Synced         -> rh.gs(R.string.ypsopump_clock_synced, outcome.wall.toString())
+        is ClockSyncOutcome.Refused        -> when (outcome.refusal) {
+            ClockSyncRefusal.NoPump                 -> rh.gs(R.string.ypsopump_tbr_no_pump)
+            ClockSyncRefusal.RestartNotAcknowledged -> rh.gs(R.string.ypsopump_tbr_restart)
+            ClockSyncRefusal.DeliveryRunning        -> rh.gs(R.string.ypsopump_clock_delivery_running)
+        }
+        is ClockSyncOutcome.NotRead        -> rh.gs(R.string.ypsopump_clock_not_read, outcome.reason)
+        is ClockSyncOutcome.Failed         -> rh.gs(R.string.ypsopump_clock_failed, outcome.reason)
+        is ClockSyncOutcome.Unknown        -> rh.gs(R.string.ypsopump_clock_unknown, outcome.reason)
+        ClockSyncOutcome.Abandoned         -> rh.gs(R.string.ypsopump_tbr_abandoned)
     }
 
     /**

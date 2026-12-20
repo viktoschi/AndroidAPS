@@ -525,6 +525,8 @@ little-endian. Event, alarm and system rows share this layout; the alarm and sys
 | `seen` | SDK's writes | The SDK writes the same layouts with a checksum appended; that is wrong here. Such a write returns 138 on its final frame and leaves the clock unchanged. |
 | `reported` | Sequence reset | The clock restarts and no change row is written; none happened in legacy's use. |
 
+The pump screen has a `Set pump clock` action. It syncs the pump to the phone's wall clock only when no bolus or temporary basal runs and the clock differs by more than a minute: it writes time first and then date, both without a checksum, reads the clock back, and queues a status and history read afterwards. Without a usable key or before a restart has been acknowledged nothing is written.
+
 ## Reboot
 
 | Mark | Subject | Statement |

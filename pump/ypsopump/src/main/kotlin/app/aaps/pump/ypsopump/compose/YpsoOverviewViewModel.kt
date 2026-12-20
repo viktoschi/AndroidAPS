@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Update
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -128,6 +129,9 @@ class YpsoOverviewViewModel(
             },
             ScreenAction(rh.gs(R.string.ypsopump_read_rings), Icons.Filled.Notifications, visible = paired && driver.hasKey) {
                 if (plugin.isEnabled()) plugin.readRingsNow()
+            },
+            ScreenAction(rh.gs(R.string.ypsopump_sync_clock), Icons.Filled.Update, visible = paired && driver.hasKey) {
+                if (plugin.isEnabled()) plugin.syncClockNow()
             }
         )
         val management = when {
