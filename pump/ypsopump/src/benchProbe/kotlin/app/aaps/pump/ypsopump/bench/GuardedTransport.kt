@@ -104,6 +104,8 @@ class GuardedTransport(
             YpsoCharacteristic.SYSTEM_DATE,
             YpsoCharacteristic.SYSTEM_TIME,
             YpsoCharacteristic.EVENT_INDEX,
+            YpsoCharacteristic.ALARM_INDEX,
+            YpsoCharacteristic.SYSTEM_HISTORY_INDEX,
             YpsoCharacteristic.BOLUS_START_STOP,
             YpsoCharacteristic.TEMP_BASAL_START_STOP
         )

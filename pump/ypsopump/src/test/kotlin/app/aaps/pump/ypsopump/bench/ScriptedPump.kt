@@ -56,6 +56,8 @@ class ScriptedPump(private val key: ByteArray, private val address: String, priv
     var settingAdvancesOnValueRead = false
     var eventCount = 3000L
     var eventIndex = 5L
+    var alarmIndex = 0L
+    var systemIndex = 0L
     private var clockBase: LocalDateTime = LocalDateTime.of(2026, 12, 14, 12, 0, 0)
     private var clockSetAt = 0L
     var clockTicks = false
@@ -206,6 +208,8 @@ class ScriptedPump(private val key: ByteArray, private val address: String, priv
             YpsoCharacteristic.SETTING_ID    -> settingSelector = glbOf(body)
             YpsoCharacteristic.SETTING_VALUE -> if (!(programWritesIgnored && settingSelector == 1L)) settings[settingSelector.toInt()] = glbOf(body)
             YpsoCharacteristic.EVENT_INDEX   -> eventIndex = glbOf(body)
+            YpsoCharacteristic.ALARM_INDEX   -> alarmIndex = glbOf(body)
+            YpsoCharacteristic.SYSTEM_HISTORY_INDEX -> systemIndex = glbOf(body)
             YpsoCharacteristic.SYSTEM_DATE   -> clockBytes(body, 4)?.let { date = LocalDate.of((it[0].toInt() and 0xFF) or ((it[1].toInt() and 0xFF) shl 8), it[2].toInt(), it[3].toInt()) }
             YpsoCharacteristic.SYSTEM_TIME   -> clockBytes(body, 3)?.let { time = LocalTime.of(it[0].toInt(), it[1].toInt(), it[2].toInt()) }
             else                             -> error("the scripted pump does not take writes to $characteristic")
@@ -223,9 +227,11 @@ class ScriptedPump(private val key: ByteArray, private val address: String, priv
         YpsoCharacteristic.EVENT_INDEX          -> glb(eventIndex).also { onEventIndexRead() }
         YpsoCharacteristic.EVENT_VALUE          -> row(eventIndex).also { eventIndex++ }
         YpsoCharacteristic.ALARM_COUNT          -> glb(200)
-        YpsoCharacteristic.ALARM_INDEX          -> glb(0)
+        YpsoCharacteristic.ALARM_INDEX          -> glb(alarmIndex)
+        YpsoCharacteristic.ALARM_VALUE          -> ringRow(alarmIndex, if (alarmIndex % 2 == 0L) 101 else 104).also { alarmIndex++ }
         YpsoCharacteristic.SYSTEM_HISTORY_COUNT -> glb(600)
-        YpsoCharacteristic.SYSTEM_HISTORY_INDEX -> glb(0)
+        YpsoCharacteristic.SYSTEM_HISTORY_INDEX -> glb(systemIndex)
+        YpsoCharacteristic.SYSTEM_HISTORY_VALUE -> ringRow(systemIndex, 0).also { systemIndex++ }
         YpsoCharacteristic.SYSTEM_DATE          -> byteArrayOf(date.year.toByte(), (date.year shr 8).toByte(), date.monthValue.toByte(), date.dayOfMonth.toByte())
         YpsoCharacteristic.SYSTEM_TIME          -> byteArrayOf(time.hour.toByte(), time.minute.toByte(), time.second.toByte())
         else                                    -> null
@@ -237,8 +243,10 @@ class ScriptedPump(private val key: ByteArray, private val address: String, priv
         else                                                                                       -> "1.3".toByteArray() + 0
     }
 
-    private fun row(index: Long): ByteArray =
-        YpsoChecksum.append(u32(842_796_136L - index * 60) + byteArrayOf(14) + u16(10) + u16(0) + u16(0) + u32(47_877L - index) + u16(index.toInt()))
+    private fun row(index: Long): ByteArray = ringRow(index, 14)
+
+    private fun ringRow(index: Long, type: Int): ByteArray =
+        YpsoChecksum.append(u32(842_796_136L - index * 60) + byteArrayOf(type.toByte()) + u16(if (type == 14) 10 else 0) + u16(0) + u16(0) + u32(47_877L - index) + u16(index.toInt()))
 
     private fun glb(value: Long): ByteArray = (YpsoSafeVariable.encode(value) as YpsoEncoding.Ok).value
     private fun glbOf(body: ByteArray): Long = (YpsoSafeVariable.decode(body) as YpsoDecoding.Ok).value

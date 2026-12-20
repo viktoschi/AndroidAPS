@@ -395,7 +395,7 @@ object BenchSteps {
             observe("damaged tag: ${SessionText.write(witness.write)}; ${witness.classify()}")
             status("system status after the damaged write")
         }
-    ) + HistoryScan.step + BolusSteps.all + TempBasalStep.step
+    ) + HistoryScan.step + HistoryScan.ringStep + BolusSteps.all + TempBasalStep.step
 
     /** Left out, with the reason, so the list shows what the probe does not ask. */
     val notCovered: List<String> = listOf(
@@ -403,7 +403,6 @@ object BenchSteps {
         "bench questions 19 and 20 and transport observations 7 and 9: the transport reaches only the characteristics in YpsoCharacteristic and exposes no service table; see the pull request",
         "transport observations 6 and 10: every step reports each GATT status (5 and 15 flagged) and the phone's Android version",
         "a standard bolus above 5 U or a square bolus above 2 U (Q24, Q29 at those amounts), and a standard bolus while the fast block delivers (Q28): the bolus steps refuse them",
-        "the alarm and system rings' rows: the protocol module has their value characteristics and selectors now, but history-scan reads the event ring only and no probe step reads their rows yet",
         "a combination bolus over the link, and a square bolus left to run: start one on the pump's menu and watch it with bolus-watch (Q32, Q33, Q35)"
     )
 

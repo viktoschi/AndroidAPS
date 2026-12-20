@@ -5,6 +5,7 @@ import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ACCESS_PASSWORD
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_COUNT
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_INDEX
+import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_VALUE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.BASE_SERVICE_VERSION
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.CONTROL_SERVICE_VERSION
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.EVENT_COUNT
@@ -19,6 +20,7 @@ import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SUPERVISOR_SOFTWARE_VE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_DATE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_HISTORY_COUNT
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_HISTORY_INDEX
+import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_HISTORY_VALUE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_STATUS
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_TIME
 import app.aaps.pump.ypsopump.protocol.YpsoEncoding
@@ -127,7 +129,7 @@ class BenchProbeTest {
     fun `every step that writes says so in its definition`() {
         assertThat(BenchSteps.all.filter { it.writes }.map { it.name }).containsExactly(
             "basal-rate", "program-switch", "clock-date", "clock-time", "counter-floor", "counter-jump", "counter-reuse",
-            "reboot-before", "reboot-after", "setting-selector-advance", "tag-flip", "history-scan", "bolus-watch", "bolus", "bolus-over-limit", "square-bolus", "temp-basal"
+            "reboot-before", "reboot-after", "setting-selector-advance", "tag-flip", "history-scan", "ring-rows", "bolus-watch", "bolus", "bolus-over-limit", "square-bolus", "temp-basal"
         )
     }
 
@@ -145,12 +147,15 @@ class BenchProbeTest {
     }
 
     @Test
-    fun `no characteristic outside the eight the probe needs can be written or notified even with the bench statement`() = runTest {
+    fun `no characteristic outside the ten the probe needs can be written or notified even with the bench statement`() = runTest {
         val pump = ScriptedPump(key, address, backgroundScope)
         val guarded = GuardedTransport(pump, BenchReport(), Phone(this, LocalDateTime.of(2026, 12, 14, 12, 0)), writable = GuardedTransport.WRITABLE)
         pump.connect(address)
         pump.ops.clear()
-        val writable = setOf(ACCESS_PASSWORD, SETTING_ID, SETTING_VALUE, SYSTEM_DATE, SYSTEM_TIME, EVENT_INDEX, YpsoCharacteristic.BOLUS_START_STOP, YpsoCharacteristic.TEMP_BASAL_START_STOP)
+        val writable = setOf(
+            ACCESS_PASSWORD, SETTING_ID, SETTING_VALUE, SYSTEM_DATE, SYSTEM_TIME, EVENT_INDEX, ALARM_INDEX, SYSTEM_HISTORY_INDEX,
+            YpsoCharacteristic.BOLUS_START_STOP, YpsoCharacteristic.TEMP_BASAL_START_STOP
+        )
         for (characteristic in YpsoCharacteristic.entries - writable) {
             assertThat(runCatching { guarded.write(characteristic, byteArrayOf(0x11, 0)) }.exceptionOrNull()).isInstanceOf(ProbeRefusal::class.java)
         }
@@ -560,6 +565,19 @@ class BenchProbeTest {
     }
 
     @Test
+    fun `ring-rows reads the newest rows of both rings through their value characteristics`() = runTest {
+        val run = probe(bench + ("step" to "ring-rows") + ("startCounter" to "4001"))
+        assertThat(run.pump.ops).isEqualTo(
+            open + status +
+                listOf(r(ALARM_COUNT), w(ALARM_INDEX), r(ALARM_INDEX)).flatten() + List(5) { r(ALARM_VALUE) }.flatten() +
+                listOf(r(SYSTEM_HISTORY_COUNT), w(SYSTEM_HISTORY_INDEX), r(SYSTEM_HISTORY_INDEX)).flatten() + List(5) { r(SYSTEM_HISTORY_VALUE) }.flatten() +
+                close
+        )
+        assertThat(run.text).contains("read 5 of 5 alarm rows; rows per type: type 101: 3, type 104: 2")
+        assertThat(run.text).contains("read 5 of 5 system rows; rows per type: type 0: 5")
+    }
+
+    @Test
     fun `extended-read-interleave reads a selector frame between status frames 1 and 2`() = runTest {
         val run = probe(base + ("step" to "extended-read-interleave"))
         assertThat(run.pump.ops).isEqualTo(open + status + listOf("R $SYSTEM_STATUS", "R $SETTING_ID") + List(3) { "R $EXTENDED_READ" } + status + close)
@@ -780,6 +798,7 @@ class BenchProbeTest {
                 "setting-selector-advance" to setOf(SETTING_ID),
                 "tag-flip" to setOf(EVENT_INDEX),
                 "history-scan" to setOf(EVENT_INDEX),
+                "ring-rows" to setOf(ALARM_INDEX, SYSTEM_HISTORY_INDEX),
                 "bolus-watch" to setOf(EVENT_INDEX),
                 "bolus" to setOf(YpsoCharacteristic.BOLUS_START_STOP, EVENT_INDEX),
                 "bolus-over-limit" to setOf(YpsoCharacteristic.BOLUS_START_STOP, EVENT_INDEX),
