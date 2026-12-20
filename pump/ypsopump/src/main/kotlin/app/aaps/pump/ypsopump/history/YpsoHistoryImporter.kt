@@ -32,6 +32,20 @@ private const val MAX_SEQUENCE = 0xFFFF_FFFFL
 
 val RowKey.pumpId: Long get() = ypsoPumpId(generation, sequence)
 
+/** The therapy event AAPS keeps for a row of the system history ring. */
+internal data class SystemRecord(val type: TE.Type, val note: String?)
+
+/** The therapy event AAPS keeps for [event] from the system ring, or null when the ring's event is not one AAPS records. */
+internal fun systemRecord(event: HistoryEvent, primingNote: String): SystemRecord? = when (event) {
+    is HistoryEvent.DateSet                -> SystemRecord(TE.Type.NOTE, "Pump date set to ${event.date}")
+    is HistoryEvent.TimeSet                -> SystemRecord(TE.Type.NOTE, "Pump time set to ${event.time}")
+    HistoryEvent.BatteryRemoved            -> SystemRecord(TE.Type.NOTE, "Pump battery removed")
+    is HistoryEvent.CannulaPrimingFinished -> SystemRecord(TE.Type.NOTE, primingNote)
+    is HistoryEvent.DeliveryStatusChanged  -> SystemRecord(if (event.active) TE.Type.PUMP_STARTED else TE.Type.PUMP_STOPPED, null)
+    is HistoryEvent.Alarm                  -> SystemRecord(teType(event.alarm), alarmNote(event))
+    else                                   -> null
+}
+
 /** The therapy event type AAPS knows for a pump alarm. */
 internal fun teType(alarm: HistoryAlarm): TE.Type = when (alarm) {
     HistoryAlarm.BATTERY_REMOVED,

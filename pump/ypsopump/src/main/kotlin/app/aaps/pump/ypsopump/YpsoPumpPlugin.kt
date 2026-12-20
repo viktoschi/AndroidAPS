@@ -69,6 +69,7 @@ import app.aaps.pump.ypsopump.history.YpsoHistoryImporter
 import app.aaps.pump.ypsopump.history.YpsoHistoryLedger
 import app.aaps.pump.ypsopump.history.YpsoHistorySync
 import app.aaps.pump.ypsopump.history.alarmNote
+import app.aaps.pump.ypsopump.history.systemRecord
 import app.aaps.pump.ypsopump.history.teType
 import app.aaps.pump.ypsopump.history.ypsoPumpId
 import app.aaps.pump.ypsopump.keys.YpsoStringNonKey
@@ -141,7 +142,13 @@ class YpsoReadSchedule(override val statusDescription: String) : CustomCommand {
 }
 
 /** What reading the alarm and system history rings brought. */
-data class RingReadResult(val alarmRows: Int = 0, val importedAlarms: Int = 0, val systemRows: Int = 0, val notRead: String? = null) {
+data class RingReadResult(
+    val alarmRows: Int = 0,
+    val importedAlarms: Int = 0,
+    val systemRows: Int = 0,
+    val importedSystem: Int = 0,
+    val notRead: String? = null
+) {
 
     val success: Boolean get() = notRead == null
 }
@@ -663,11 +670,24 @@ class YpsoPumpPlugin(
             }
             if (pumpSync.insertTherapyEventIfNewWithTimestamp(time, teType(event.alarm), alarmNote(event), ypsoPumpId(generation, row.sequence), PumpType.YPSOPUMP, serial)) imported++
         }
+        val primingNote = rh.gs(R.string.ypsopump_priming_finished)
+        var importedSystem = 0
         for (row in systemRows) {
-            aapsLogger.debug(LTag.PUMP, "YpsoPump system history row: type ${row.type}, values ${row.value1} ${row.value2} ${row.value3}, sequence ${row.sequence}, at ${row.pumpWallClock}")
+            val event = (YpsoHistory.classify(row) as? YpsoDecoding.Ok)?.value
+            val record = event?.let { systemRecord(it, primingNote) }
+            if (record == null) {
+                aapsLogger.debug(LTag.PUMP, "YpsoPump system history row: type ${row.type}, values ${row.value1} ${row.value2} ${row.value3}, sequence ${row.sequence}, at ${row.pumpWallClock}")
+                continue
+            }
+            val time = driver.basal.phoneTimeOf(row.pumpWallClock)
+            if (time == null) {
+                aapsLogger.info(LTag.PUMP, "YpsoPump system row at ${row.pumpWallClock} has no phone time")
+                continue
+            }
+            if (pumpSync.insertTherapyEventIfNewWithTimestamp(time, record.type, record.note, ypsoPumpId(generation, row.sequence), PumpType.YPSOPUMP, serial)) importedSystem++
         }
-        aapsLogger.info(LTag.PUMP, "YpsoPump rings read: ${alarmRows.size} alarm rows, $imported new alarm events, ${systemRows.size} system rows")
-        return RingReadResult(alarmRows.size, imported, systemRows.size)
+        aapsLogger.info(LTag.PUMP, "YpsoPump rings read: ${alarmRows.size} alarm rows, $imported new alarm events, ${systemRows.size} system rows, $importedSystem new system events")
+        return RingReadResult(alarmRows.size, imported, systemRows.size, importedSystem)
     }
 
     private fun keyResult(check: KeyCheck): PumpEnactResult = when (check) {
