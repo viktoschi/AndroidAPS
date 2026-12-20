@@ -18,6 +18,8 @@ object YpsoCommands {
     val READABLE_SETTINGS = setOf(YpsoSettings.ACTIVE_PROGRAM) + YpsoSettings.HOURLY_RATES
 
     val EVENT_INDEXES = 0 until YpsoLimits.EVENT_RING_SIZE
+    val ALARM_INDEXES = 0 until YpsoLimits.ALARM_RING_SIZE
+    val SYSTEM_HISTORY_INDEXES = 0 until YpsoLimits.SYSTEM_RING_SIZE
 
     fun standardBolus(centiUnits: Int): YpsoEncoding<ByteArray> = when {
         centiUnits !in STANDARD_BOLUS_CENTI_UNITS                  -> YpsoEncoding.Refused("standard bolus $centiUnits cU outside $STANDARD_BOLUS_CENTI_UNITS")
@@ -49,9 +51,19 @@ object YpsoCommands {
         if (id !in READABLE_SETTINGS) YpsoEncoding.Refused("setting $id was never read from a pump")
         else YpsoSafeVariable.encode(id.toLong())
 
-    /** Selects a row of the event ring only; the alarm and system rings have no selector here. */
+    /** Selects a row of the event ring; the ring's value characteristic advances the selector on each read. */
     fun selectEvent(index: Int): YpsoEncoding<ByteArray> =
         if (index !in EVENT_INDEXES) YpsoEncoding.Refused("event index $index outside $EVENT_INDEXES")
+        else YpsoSafeVariable.encode(index.toLong())
+
+    /** Selects a row of the alarm ring. Its value characteristic is [YpsoCharacteristic.ALARM_VALUE]. */
+    fun selectAlarm(index: Int): YpsoEncoding<ByteArray> =
+        if (index !in ALARM_INDEXES) YpsoEncoding.Refused("alarm index $index outside $ALARM_INDEXES")
+        else YpsoSafeVariable.encode(index.toLong())
+
+    /** Selects a row of the system history ring. Its value characteristic is [YpsoCharacteristic.SYSTEM_HISTORY_VALUE]. */
+    fun selectSystemHistory(index: Int): YpsoEncoding<ByteArray> =
+        if (index !in SYSTEM_HISTORY_INDEXES) YpsoEncoding.Refused("system history index $index outside $SYSTEM_HISTORY_INDEXES")
         else YpsoSafeVariable.encode(index.toLong())
 
     private fun bolus(centiUnits: Int, minutes: Int, block: BolusBlock): ByteArray =

@@ -251,6 +251,46 @@ class YpsoPumpHistoryAndClockTest {
     }
 
     @Test
+    fun `alarm and system history rows use the event row layout and reading advances their selector`() = runTest {
+        val phone = Phone(this)
+        phone.connect()
+        val (alarms, systems) = phone.pump.inspect { alarmHistory to systemHistory }
+        assertThat(alarms).hasSize(200)
+        assertThat(systems).hasSize(600)
+        phone.send(YpsoCharacteristic.ALARM_INDEX, YpsoCommands.selectAlarm(0).ok())
+        val newestAlarm = YpsoHistory.decodeRow(phone.read(YpsoCharacteristic.ALARM_VALUE)).ok()
+        val olderAlarm = YpsoHistory.decodeRow(phone.read(YpsoCharacteristic.ALARM_VALUE)).ok()
+        assertThat(newestAlarm.ringIndex).isEqualTo(0)
+        assertThat(olderAlarm.ringIndex).isEqualTo(1)
+        assertThat(newestAlarm.sequence).isEqualTo(alarms.last().sequence)
+        assertThat(olderAlarm.sequence).isEqualTo(alarms[alarms.size - 2].sequence)
+        assertThat(newestAlarm.pumpWallClock).isLessThan(phone.rows(1).single().pumpWallClock)
+        assertThat(YpsoHistory.decodeIndex(phone.read(YpsoCharacteristic.ALARM_INDEX)).ok()).isEqualTo(2)
+        phone.send(YpsoCharacteristic.SYSTEM_HISTORY_INDEX, YpsoCommands.selectSystemHistory(0).ok())
+        val newestSystem = YpsoHistory.decodeRow(phone.read(YpsoCharacteristic.SYSTEM_HISTORY_VALUE)).ok()
+        val olderSystem = YpsoHistory.decodeRow(phone.read(YpsoCharacteristic.SYSTEM_HISTORY_VALUE)).ok()
+        assertThat(newestSystem.ringIndex).isEqualTo(0)
+        assertThat(olderSystem.ringIndex).isEqualTo(1)
+        assertThat(newestSystem.sequence).isEqualTo(systems.last().sequence)
+        assertThat(olderSystem.sequence).isEqualTo(systems[systems.size - 2].sequence)
+        assertThat(YpsoHistory.decodeIndex(phone.read(YpsoCharacteristic.SYSTEM_HISTORY_INDEX)).ok()).isEqualTo(2)
+    }
+
+    @Test
+    fun `alarm and system history selectors refuse an index outside the ring, and a read past the oldest row is refused`() = runTest {
+        val phone = Phone(this)
+        phone.connect()
+        assertThat(phone.send(YpsoCharacteristic.ALARM_INDEX, YpsoSafeVariable.encode(200).ok()).code).isEqualTo(YpsoPumpEmulator.UNNAMED_REFUSAL)
+        assertThat(phone.send(YpsoCharacteristic.SYSTEM_HISTORY_INDEX, YpsoSafeVariable.encode(600).ok()).code).isEqualTo(YpsoPumpEmulator.UNNAMED_REFUSAL)
+        phone.send(YpsoCharacteristic.ALARM_INDEX, YpsoCommands.selectAlarm(199).ok())
+        assertThat(YpsoHistory.decodeRow(phone.read(YpsoCharacteristic.ALARM_VALUE)).ok().ringIndex).isEqualTo(199)
+        assertThat(phone.transport.readMessage(YpsoCharacteristic.ALARM_VALUE)).isInstanceOf(MessageRead.UnknownOutcome::class.java)
+        phone.send(YpsoCharacteristic.SYSTEM_HISTORY_INDEX, YpsoCommands.selectSystemHistory(599).ok())
+        assertThat(YpsoHistory.decodeRow(phone.read(YpsoCharacteristic.SYSTEM_HISTORY_VALUE)).ok().ringIndex).isEqualTo(599)
+        assertThat(phone.transport.readMessage(YpsoCharacteristic.SYSTEM_HISTORY_VALUE)).isInstanceOf(MessageRead.UnknownOutcome::class.java)
+    }
+
+    @Test
     fun `a day that ends adds a row the driver does not know`() = runTest {
         val phone = Phone(this)
         phone.connect()

@@ -28,6 +28,38 @@ internal object PastHistory {
         return rows
     }
 
+    /**
+     * The alarm and system history rings of a pump in use, both full and older than the event ring's oldest row, with
+     * sequences below its oldest. Their layout is the event row's (both are read as 19-byte rows).
+     * The alarm types cycle through those seen in the event ring; the system rows carry type 0 and zero values because
+     * neither the pump's system row types nor their values are known yet. Each row carries its own timestamp and
+     * sequence, so a test can tell rows and rings apart and their order by sequence holds as in the event ring.
+     */
+    fun rings(events: ArrayList<HistoryEntry>): Pair<ArrayList<HistoryEntry>, ArrayList<HistoryEntry>> {
+        val oldest = events.first()
+        val alarmBase = oldest.pumpSeconds - 1 - PumpLimits.ALARM_RING_SIZE * ALARM_SPACING_SECONDS
+        val systemBase = alarmBase - PumpLimits.SYSTEM_RING_SIZE * SYSTEM_SPACING_SECONDS
+        val alarmSequenceBase = oldest.sequence - 1 - PumpLimits.ALARM_RING_SIZE
+        val systemSequenceBase = alarmSequenceBase - PumpLimits.SYSTEM_RING_SIZE
+        val alarms = ArrayList<HistoryEntry>(PumpLimits.ALARM_RING_SIZE)
+        for (age in 0 until PumpLimits.ALARM_RING_SIZE) {
+            alarms += HistoryEntry(
+                alarmBase + age * ALARM_SPACING_SECONDS, ALARM_TYPES[age % ALARM_TYPES.size], 0, 0, 0,
+                alarmSequenceBase + age
+            )
+        }
+        val system = ArrayList<HistoryEntry>(PumpLimits.SYSTEM_RING_SIZE)
+        for (age in 0 until PumpLimits.SYSTEM_RING_SIZE) {
+            system += HistoryEntry(systemBase + age * SYSTEM_SPACING_SECONDS, 0, 0, 0, 0, systemSequenceBase + age)
+        }
+        return alarms to system
+    }
+
+    /** The alarm types the event ring has shown: battery empty, no cartridge, cartridge empty. */
+    private val ALARM_TYPES = intArrayOf(101, 103, 104)
+    private const val ALARM_SPACING_SECONDS = 6 * 3600L
+    private const val SYSTEM_SPACING_SECONDS = 12 * 3600L
+
     private class Draft(val stamp: Long, val type: Int, var value1: Int, var value2: Int, val value3: Int, val numbersBefore: Int)
 
     private class Writer(private var clock: LocalDateTime, private val random: Random) {

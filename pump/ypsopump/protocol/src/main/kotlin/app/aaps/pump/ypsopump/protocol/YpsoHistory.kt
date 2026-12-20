@@ -54,7 +54,7 @@ object YpsoHistory {
     /** Reading the index characteristic returns the current index. */
     fun decodeIndex(body: ByteArray): YpsoDecoding<Long> = YpsoSafeVariable.decode(body)
 
-    /** Event and alarm rows share this layout. */
+    /** Event, alarm and system history rows share this layout. */
     fun decodeRow(body: ByteArray): YpsoDecoding<HistoryRow> = YpsoChecksum.strip(body, ROW_SIZE).then { b ->
         YpsoDecoding.Ok(HistoryRow(b.u32le(0), b.u8(4), b.u16le(5), b.u16le(7), b.u16le(9), b.u32le(11), b.u16le(15)))
     }

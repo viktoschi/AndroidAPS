@@ -219,7 +219,9 @@ class YpsoBleTransportContractTest : BleTransportContract() {
         val pump = ready(FakePump(absent = OPTIONAL_CHARACTERISTICS))
 
         assertEquals(GattRead.NoCallback, ypso.read(YpsoCharacteristic.ALARM_COUNT))
+        assertEquals(GattRead.NoCallback, ypso.read(YpsoCharacteristic.ALARM_VALUE))
         assertEquals(GattWrite.NoCallback, ypso.write(YpsoCharacteristic.SYSTEM_HISTORY_INDEX, byteArrayOf(1)))
+        assertEquals(GattRead.NoCallback, ypso.read(YpsoCharacteristic.SYSTEM_HISTORY_VALUE))
         assertTrue(pump.requests.isEmpty())
         assertTrue(ypso.link.value is GattLink.Ready)
     }

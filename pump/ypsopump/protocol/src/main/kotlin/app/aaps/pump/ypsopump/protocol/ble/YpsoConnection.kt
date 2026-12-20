@@ -53,12 +53,14 @@ sealed interface GattLink {
     data object Abandoned : GattLink
 }
 
-/** Alarm and system history: the driver does not use them yet, so a pump without them can still connect. */
+/** Alarm and system history: the driver does not read them yet (the protocol module can), so a pump without them can still connect. */
 val OPTIONAL_CHARACTERISTICS: Set<YpsoCharacteristic> = setOf(
     YpsoCharacteristic.ALARM_COUNT,
     YpsoCharacteristic.ALARM_INDEX,
+    YpsoCharacteristic.ALARM_VALUE,
     YpsoCharacteristic.SYSTEM_HISTORY_COUNT,
-    YpsoCharacteristic.SYSTEM_HISTORY_INDEX
+    YpsoCharacteristic.SYSTEM_HISTORY_INDEX,
+    YpsoCharacteristic.SYSTEM_HISTORY_VALUE
 )
 
 /** Notifications kept per characteristic and link while no collector takes them. */

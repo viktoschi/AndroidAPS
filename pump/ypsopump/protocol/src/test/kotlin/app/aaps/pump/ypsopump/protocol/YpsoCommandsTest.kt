@@ -57,7 +57,7 @@ class YpsoCommandsTest {
     }
 
     @Test
-    fun `selectors encode a safe variable for read settings and event indexes only`() {
+    fun `selectors encode a safe variable for read settings and all three history rings`() {
         assertThat(YpsoCommands.selectSetting(1).ok().toHex()).isEqualTo("01000000feffffff")
         assertThat(YpsoCommands.selectSetting(14).ok().toHex()).isEqualTo("0e000000f1ffffff")
         assertThat(YpsoCommands.selectSetting(61).ok()).isNotEmpty()
@@ -65,6 +65,12 @@ class YpsoCommandsTest {
         assertThat(YpsoCommands.selectEvent(0).ok().toHex()).isEqualTo("00000000ffffffff")
         assertThat(YpsoCommands.selectEvent(2999).ok().toHex()).isEqualTo("b70b000048f4ffff")
         listOf(-1, 3000).forEach { assertThat(YpsoCommands.selectEvent(it)).isInstanceOf(YpsoEncoding.Refused::class.java) }
+        assertThat(YpsoCommands.selectAlarm(0).ok().toHex()).isEqualTo("00000000ffffffff")
+        assertThat(YpsoCommands.selectAlarm(199).ok().toHex()).isEqualTo("c700000038ffffff")
+        listOf(-1, 200).forEach { assertThat(YpsoCommands.selectAlarm(it)).isInstanceOf(YpsoEncoding.Refused::class.java) }
+        assertThat(YpsoCommands.selectSystemHistory(0).ok().toHex()).isEqualTo("00000000ffffffff")
+        assertThat(YpsoCommands.selectSystemHistory(599).ok().toHex()).isEqualTo("57020000a8fdffff")
+        listOf(-1, 600).forEach { assertThat(YpsoCommands.selectSystemHistory(it)).isInstanceOf(YpsoEncoding.Refused::class.java) }
     }
 
     @Test

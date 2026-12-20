@@ -99,6 +99,10 @@ internal class PumpData(
     var phoneAtAnchor: Long,
     var pumpDay: Long,
     val history: ArrayList<HistoryEntry>,
+    /** Alarm ring, oldest first; index 0 a read selector shows is the newest, at the list's end. */
+    val alarmHistory: ArrayList<HistoryEntry>,
+    /** System history ring, oldest first; index 0 a read selector shows is the newest, at the list's end. */
+    val systemHistory: ArrayList<HistoryEntry>,
     var nextSequence: Long,
     var eventIndex: Int,
     var settingSelector: Long,

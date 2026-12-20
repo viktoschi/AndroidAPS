@@ -22,6 +22,8 @@ object YpsoLimits {
     const val TEMP_BASAL_MAX_MINUTES = 1440
 
     const val EVENT_RING_SIZE = 3000
+    const val ALARM_RING_SIZE = 200
+    const val SYSTEM_RING_SIZE = 600
 
     // Decoders. A value outside these bounds decodes as not understood. Each is a chosen plausibility bound, not the
     // pump's, and held through months of daily use unless its comment says otherwise.

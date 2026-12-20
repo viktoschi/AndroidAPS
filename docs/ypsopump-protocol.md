@@ -79,11 +79,11 @@ unless marked.
 | `seen` | `fcbedc3b7bc5`, `fcbedd3b7bc5` | date, time | read and write |
 | `seen` | `fcbecb3b7bc5`, `fcbecc3b7bc5`, `fcbecd3b7bc5` | event history count, index, value | |
 | `seen` | `fcbec83b7bc5`, `fcbec93b7bc5` | alarm history count, index | |
-| `reported` | `fcbeca3b7bc5` | alarm history value | |
+| `reported` | `fcbeca3b7bc5` | alarm history value | 19-byte rows, same layout as event rows |
 | `seen` | `fcff000000ff` | extended read: frames 2..n of every multi-frame read | |
 | `seen` | `86a5a431-d442-2c8d-304b-19ee355571fc` | system history count | |
 | `seen` | `381ddce9-e934-b4ae-e345-eb87283db426` | system history index | |
-| `reported` | `ae3022af-2ec8-bf88-e64c-da68c9a3891a` | system history value | |
+| `reported` | `ae3022af-2ec8-bf88-e64c-da68c9a3891a` | system history value | 19-byte rows, same layout as event rows |
 
 | Mark | Subject | Statement |
 |---|---|---|
@@ -422,7 +422,8 @@ counter), read the selector back for the selected ID, then read the value as an 
 ## History
 
 `seen` A history value decrypts to 19 bytes: this 17-byte payload, then the checksum. Fields are unsigned
-little-endian; alarm rows share the layout.
+little-endian. Event, alarm and system rows share this layout; the alarm and system value characteristics are
+`reported`.
 
 | Offset | Size | Field |
 |---:|---:|---|
@@ -447,7 +448,8 @@ little-endian; alarm rows share the layout.
 | `seen` | Ring size | The event ring holds 3000 rows; the count stayed 3000 when a row was added. Alarm and system counts read 200 and 600. |
 | `seen` | Alarm and system ring sizes | Event, alarm and system counts read 3000, 200 and 600 before and after an alarm on the pump: the counts are the rings' sizes and cannot show a new row. |
 | `manual` | Ring sizes | The pump stores 3000 therapy events and 200 alarms, overwriting the oldest (p. 113). |
-| `unknown` | Alarm and system rows | Their contents: the protocol module has no value characteristic for either ring yet (Q37). |
+| `reported` | Alarm and system rows | Both rings hold 19-byte rows in the event layout and are read by writing an index to `ALARM_INDEX` or `SYSTEM_HISTORY_INDEX` and reading `ALARM_VALUE` or `SYSTEM_HISTORY_VALUE`. Whether a value read advances the alarm or system selector is unknown. The protocol module carries both value characteristics and `selectAlarm` / `selectSystemHistory`, and decodes the rows with `YpsoHistory.decodeRow`. |
+| `unknown` | Alarm and system row contents | Which types and values the two rings hold on a pump: no pump row has been decoded yet. The emulator's alarm types cycle through the event ring's known alarms and its system rows carry type 0 and zero values as placeholders. |
 | `seen` | Sequence | One counter shared by all event families, so consecutive boluses have gaps. It continued across reboots, and history was kept. |
 | `seen` | Sequence gaps | Numbers missing from the event ring fell around the pump's messages after a refused bolus start, a Stop, the pump's own Stop at 0 U and its alarms, and a rewind and priming: consistent with the counter being shared with the alarm and system rings. Which event took each number was not read. |
 | `daily use` | Timestamp | The pump's wall clock, not UTC: 842796136 is 2026-09-15 14:02:16, the time the pump showed. |
@@ -501,7 +503,7 @@ little-endian; alarm rows share the layout.
 | `once` | Type 12 | A date write of the date the pump already held added no row. |
 | `once` | Type 23 | After the date was moved one day ahead, a type 23 row with values 0 0 0, stamped on the new date, was in history: the date move did not write the total of the day it ended. |
 | `maintainer` | Type 23 | The pump's screen shows the same daily total, rounded to 0.1 U. |
-| `unknown` | System history rows | Their layout (Q37). |
+| `reported` | System history rows | Same 19-byte layout as event rows; which types and values the ring holds is unknown (Q37). |
 | `manual` | Alarm names | The alarm history holds nine alarms: No battery, Battery empty, Battery not suitable, Charge internal rechargeable battery, Occlusion, No insulin, Cartridge empty, Auto stop, Electronic error. None is named "no cartridge"; the nearest is No insulin, raised in Run when no priming follows a rewind within 5 minutes. Warnings are not stored (pp. 120, 151, 160–171). |
 | `reported` | Other types | 5, 7, 8, 20–34; alarms 100, 102, 105–108; 150: from the SDK's and research's code, which agree and may share one ancestor. |
 | `reported` | SDK document | Differs again (8 temporary basal started, 14 date or time set, 102 occlusion), and is wrong for 8 and 14 here. |
@@ -565,5 +567,5 @@ Waiting for a later stage:
 | Q | Question | Issue | Note |
 |---|---|---|---|
 | Q36 | On a bench pump connected to no one, what does state 2 of a bolus block mean, and when does a block read it? | 17, 18 | Read three times, each in one read: the slow block while a 0.1 U standard bolus delivered beside a combination bolus's extended part, the same bolus reading 3 before and after; the slow block right after that combination bolus was cancelled on the pump, the next read idle; the fast block right after a standard bolus was cancelled on the pump, the next read idle and the row already type 2. Not seen after a cancel over the link, at a bolus's natural end or during a combination's immediate part. Until it is known, the protocol module cannot decode a bolus status that carries it. |
-| Q37 | What are the layouts and values of the alarm and system history rows, read through their value characteristics? | 21 | The protocol module cannot read either ring's rows yet: their value characteristics are only reported. The counts cannot show a new row. |
+| Q37 | What are the layouts and values of the alarm and system history rows, read through their value characteristics? | 21 | Static analysis answers the layout, both value UUIDs and the row selection (see [History](#history)); the protocol module and emulator now read both rings. What types and values the rings actually hold on a pump, and whether a value read advances their selectors, still needs one bench observation. The counts cannot show a new row. |
 | Q38 | On a bench pump connected to no one, which end of a bolus or temporary basal writes a type 29 to 32 row, and with which values? | 17 | None was seen: not after a cancel on the pump's screen or over the link, the pump's own Stop at 0 U, or any temporary basal end. |

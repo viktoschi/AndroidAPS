@@ -18,6 +18,7 @@ import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ACCESS_PASSWORD
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_COUNT
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_INDEX
+import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.ALARM_VALUE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.BASE_SERVICE_VERSION
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.BOLUS_NOTIFICATION
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.BOLUS_START_STOP
@@ -36,6 +37,7 @@ import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SUPERVISOR_SOFTWARE_VE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_DATE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_HISTORY_COUNT
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_HISTORY_INDEX
+import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_HISTORY_VALUE
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_STATUS
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.SYSTEM_TIME
 import app.aaps.pump.ypsopump.protocol.YpsoCharacteristic.TEMP_BASAL_START_STOP
@@ -195,8 +197,17 @@ class YpsoPumpEmulator internal constructor(
 
             ALARM_COUNT          -> glb(PumpLimits.ALARM_RING_SIZE.toLong())
             ALARM_INDEX          -> glb(d.alarmIndex.toLong())
+            ALARM_VALUE          -> {
+                val row = rules.alarmRow(d.alarmIndex) ?: return answered(UNNAMED_REFUSAL)
+                Bodies.historyRow(row, d.alarmIndex).also { d.alarmIndex++ }
+            }
+
             SYSTEM_HISTORY_COUNT -> glb(PumpLimits.SYSTEM_RING_SIZE.toLong())
             SYSTEM_HISTORY_INDEX -> glb(d.systemHistoryIndex.toLong())
+            SYSTEM_HISTORY_VALUE -> {
+                val row = rules.systemRow(d.systemHistoryIndex) ?: return answered(UNNAMED_REFUSAL)
+                Bodies.historyRow(row, d.systemHistoryIndex).also { d.systemHistoryIndex++ }
+            }
             else                 -> return answered(READ_NOT_PERMITTED)
         }
         val first = respond(body)
@@ -650,7 +661,7 @@ class YpsoPumpEmulator internal constructor(
 
         private val READABLE: Set<YpsoCharacteristic> = VERSIONS.keys + setOf(
             SYSTEM_STATUS, BOLUS_STATUS, SETTING_ID, SETTING_VALUE, SYSTEM_DATE, SYSTEM_TIME, EVENT_COUNT, EVENT_INDEX, EVENT_VALUE,
-            ALARM_COUNT, ALARM_INDEX, YpsoCharacteristic.SYSTEM_HISTORY_COUNT, SYSTEM_HISTORY_INDEX, EXTENDED_READ
+            ALARM_COUNT, ALARM_INDEX, ALARM_VALUE, YpsoCharacteristic.SYSTEM_HISTORY_COUNT, SYSTEM_HISTORY_INDEX, SYSTEM_HISTORY_VALUE, EXTENDED_READ
         )
 
         private val WRITABLE: Set<YpsoCharacteristic> = setOf(
@@ -664,15 +675,23 @@ class YpsoPumpEmulator internal constructor(
             val offset = serialNumber - SERIAL_BASE
             val wall = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
             val nextSequence = 10_000L + random.nextInt(50_000)
+            // The random draws stay in the order the arguments had them, so a seed gives the same pump as before.
+            val key = random.nextBytes(YpsoEnvelope.KEY_SIZE)
+            val rebootCounter = 1L + random.nextInt(50)
+            val readCounter = 1L + random.nextInt(1_000_000)
+            val writeCounter = 1L + random.nextInt(1_000_000)
+            val history = PastHistory.rows(wall, nextSequence - 1, random)
+            val notificationCounter = random.nextInt(256)
+            val (alarms, systemHistory) = PastHistory.rings(history)
             return PumpData(
                 serial = serialNumber.toString(),
                 address = "EC:2A:F0:%02X:%02X:%02X".format(offset ushr 16, (offset ushr 8) and 0xFF, offset and 0xFF),
-                key = random.nextBytes(YpsoEnvelope.KEY_SIZE),
+                key = key,
                 keyAccepted = true,
                 bonded = false,
-                rebootCounter = 1L + random.nextInt(50),
-                readCounter = 1L + random.nextInt(1_000_000),
-                writeCounter = 1L + random.nextInt(1_000_000),
+                rebootCounter = rebootCounter,
+                readCounter = readCounter,
+                writeCounter = writeCounter,
                 mode = PumpMode.RUNNING,
                 reservoir = 16_000.0,
                 batteryBars = 3,
@@ -682,7 +701,9 @@ class YpsoPumpEmulator internal constructor(
                 pumpAtAnchor = Duration.between(HistoryRow.PUMP_EPOCH, wall).toMillis(),
                 phoneAtAnchor = now,
                 pumpDay = wall.toLocalDate().toEpochDay(),
-                history = PastHistory.rows(wall, nextSequence - 1, random),
+                history = history,
+                alarmHistory = alarms,
+                systemHistory = systemHistory,
                 nextSequence = nextSequence,
                 eventIndex = 0,
                 settingSelector = 0,
@@ -693,7 +714,7 @@ class YpsoPumpEmulator internal constructor(
                 tempBasal = null,
                 fastEnded = null,
                 settledAt = now,
-                notificationCounter = random.nextInt(256),
+                notificationCounter = notificationCounter,
                 delivered = ArrayList(),
                 commands = 0,
                 extendedRead = ArrayList(),

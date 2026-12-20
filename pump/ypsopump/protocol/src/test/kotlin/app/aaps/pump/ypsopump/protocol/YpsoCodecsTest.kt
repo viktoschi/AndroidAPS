@@ -50,6 +50,14 @@ class YpsoCodecsTest {
     }
 
     @Test
+    fun `alarm and system history value characteristics carry the reported UUIDs`() {
+        assertThat(YpsoCharacteristic.ALARM_VALUE.uuid).isEqualTo("669a0c20-0008-969e-e211-fcbeca3b7bc5")
+        assertThat(YpsoCharacteristic.SYSTEM_HISTORY_VALUE.uuid).isEqualTo("ae3022af-2ec8-bf88-e64c-da68c9a3891a")
+        assertThat(YpsoCharacteristic.ALARM_VALUE.framed).isTrue()
+        assertThat(YpsoCharacteristic.SYSTEM_HISTORY_VALUE.framed).isTrue()
+    }
+
+    @Test
     fun `reassembly rejects missing, reordered, short and zero total frames`() {
         val frames = YpsoFraming.split(ByteArray(72) { it.toByte() }).ok()
         assertThat(YpsoFraming.reassemble(frames.dropLast(1))).isInstanceOf(YpsoDecoding.Malformed::class.java)

@@ -24,8 +24,10 @@ enum class YpsoCharacteristic(val uuid: String, val framed: Boolean = true) {
     EVENT_VALUE(pump("fcbecd3b7bc5")),
     ALARM_COUNT(pump("fcbec83b7bc5")),
     ALARM_INDEX(pump("fcbec93b7bc5")),
+    ALARM_VALUE(pump("fcbeca3b7bc5")),
     SYSTEM_HISTORY_COUNT("86a5a431-d442-2c8d-304b-19ee355571fc"),
     SYSTEM_HISTORY_INDEX("381ddce9-e934-b4ae-e345-eb87283db426"),
+    SYSTEM_HISTORY_VALUE("ae3022af-2ec8-bf88-e64c-da68c9a3891a"),
     EXTENDED_READ(pump("fcff000000ff"), framed = false);
 
     companion object {

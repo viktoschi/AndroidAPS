@@ -95,6 +95,12 @@ internal class PumpRules(private val d: PumpData) {
     /** Index 0 is the newest row. */
     fun row(index: Int): HistoryEntry? = d.history.getOrNull(d.history.size - 1 - index)
 
+    /** Index 0 is the newest alarm row. */
+    fun alarmRow(index: Int): HistoryEntry? = d.alarmHistory.getOrNull(d.alarmHistory.size - 1 - index)
+
+    /** Index 0 is the newest system history row. */
+    fun systemRow(index: Int): HistoryEntry? = d.systemHistory.getOrNull(d.systemHistory.size - 1 - index)
+
     /**
      * Null when the pump starts the bolus. A standard bolus larger than the count starts. What the pump answers for a
      * slow bolus it does not start, or for a standard bolus during a combination's immediate part, is not known.
